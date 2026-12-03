@@ -9,7 +9,7 @@ class MockAuthRepository implements AuthRepository {
   static const User defaultWorker = User(
     id: 1,
     employeeCode: 'EMP-1042',
-    name: 'Saud Rehman',
+    name: 'Muhammad Saud',
     email: 'worker@healthnest.com',
     role: 'EMPLOYEE',
     departmentId: 101,

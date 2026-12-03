@@ -170,6 +170,12 @@ _(none currently - ready for T-10: Real BLE Layer)_
 ---
 
 ### T-11: Real API Integration
+Gaps I found in the app that you should fix in T-11
+
+No packet or batch ID. Without one, the backend can’t safely dedupe offline retries. I proposed a client-generated batch_id (UUID).
+Sync deletes queued data without checking the server. In T-11 the app should delete an item only after a per-item success.
+One accel triple per packet, but PPG is an array. This is fine for FYP-1, but change it to arrays when the real band arrives in FYP-2.
+PPG has no time base. I assumed a fixed 100 Hz from the packet timestamp and noted it for the ML spec.
 **Covers:** FR-1.1, FR-4.3, FR-4.5, FR-7.1, FR-7.6, FR-8.4, FR-9.1
 **Depends on:** T-02
 **Done when:**
