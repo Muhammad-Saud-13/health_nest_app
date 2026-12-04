@@ -628,6 +628,46 @@ void main() {
 
       provider.dispose();
     });
+
+    test('10. Logout disconnects band and resets SESSION_REQUIRED; leftover unassigned batches do not trigger bootstrap while disconnected', () async {
+      repo.onBootstrapUpload = (_) async {
+        throw const ApiException(
+          'No unique assignment.',
+          code: 'SESSION_REQUIRED',
+          statusCode: 409,
+        );
+      };
+
+      final provider = buildProvider();
+      await pumpMicrotasks();
+      await wearable.connect();
+      await pumpMicrotasks();
+
+      wearable.emitPacket(makePacket(1));
+      await pumpMicrotasks();
+
+      expect(wearable.currentState, WearableConnectionState.connected);
+      expect(provider.requiresManualStart, isTrue);
+      expect(repo.bootstrapCalls, 1);
+
+      // Logout employee 1 -> disconnects band and clears SESSION_REQUIRED banner
+      await provider.onAuthChanged(isAuthenticated: false);
+      await pumpMicrotasks();
+      expect(wearable.currentState, WearableConnectionState.disconnected);
+      expect(provider.requiresManualStart, isFalse);
+
+      // Login employee 2 -> band remains disconnected, and leftover queued batch
+      // from employee 1 does NOT call bootstrap or show SESSION_REQUIRED
+      await provider.onAuthChanged(isAuthenticated: true, userId: 2);
+      await syncService.syncOnce(ignoreBackoff: true);
+      await pumpMicrotasks();
+
+      expect(wearable.currentState, WearableConnectionState.disconnected);
+      expect(provider.requiresManualStart, isFalse);
+      expect(repo.bootstrapCalls, 1);
+
+      provider.dispose();
+    });
   });
 
   group('SettingsScreen & HomeScreen Session UI Tests', () {
@@ -755,9 +795,15 @@ void main() {
 
       await tester.runAsync(() async {
         await pumpMicrotasks();
+        await wearable.connect();
+        await pumpMicrotasks();
+      });
+      await tester.pump();
+      await tester.runAsync(() async {
         wearable.emitPacket(makePacket(1));
         await pumpMicrotasks();
       });
+      await tester.pump();
 
       await tester.pumpWidget(
         MultiProvider(

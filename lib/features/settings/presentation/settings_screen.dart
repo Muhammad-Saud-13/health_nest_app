@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants.dart';
 import '../../../core/theme.dart';
+import '../../../data/services/offline_sync_service.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../session/presentation/session_dialogs.dart';
 import '../../session/state/shift_session_provider.dart';
@@ -51,8 +52,14 @@ class SettingsScreen extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
+      final syncService = Provider.of<OfflineSyncService?>(
+        context,
+        listen: false,
+      );
       final loggedOut = await context.read<AuthProvider>().logout();
       if (context.mounted && loggedOut) {
+        await syncService?.clearApiSensorQueue();
+        if (!context.mounted) return;
         await Navigator.pushNamedAndRemoveUntil(
           context,
           AppConstants.routeLogin,

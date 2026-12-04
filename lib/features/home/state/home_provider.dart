@@ -23,15 +23,18 @@ class HomeProvider extends ChangeNotifier {
     required WearableSource wearableSource,
     required DataRepository dataRepository,
     int userId = 1,
-  })  : _wearableSource = wearableSource,
-        _dataRepo = dataRepository,
-        _userId = userId {
+    this.autoConnect = false,
+  }) : _wearableSource = wearableSource,
+       _dataRepo = dataRepository,
+       _userId = userId,
+       _connectionState = wearableSource.currentState {
     _init();
   }
 
   final WearableSource _wearableSource;
   final DataRepository _dataRepo;
   final int _userId;
+  final bool autoConnect;
 
   StreamSubscription<SensorPacket>? _sensorSub;
   StreamSubscription<WearableConnectionState>? _connectionSub;
@@ -68,8 +71,7 @@ class HomeProvider extends ChangeNotifier {
   // Connection State
   // ---------------------------------------------------------------------------
 
-  WearableConnectionState _connectionState =
-      WearableConnectionState.disconnected;
+  WearableConnectionState _connectionState;
   WearableConnectionState get connectionState => _connectionState;
 
   bool get isConnected =>
@@ -278,6 +280,10 @@ class HomeProvider extends ChangeNotifier {
     // Listen to connection state changes.
     _connectionSub = _wearableSource.connectionStateStream.listen((state) {
       _connectionState = state;
+      if (state == WearableConnectionState.disconnected) {
+        _heartRate = 0;
+        _spo2 = 0;
+      }
       notifyListeners();
     });
 
@@ -288,8 +294,10 @@ class HomeProvider extends ChangeNotifier {
       notifyListeners();
     });
 
-    // Auto-connect the wearable source.
-    await _wearableSource.connect();
+    // Connect only when explicitly requested (worker connects band manually).
+    if (autoConnect) {
+      await _wearableSource.connect();
+    }
 
     // Load initial classification, alerts, and shift info.
     await _loadClassification();

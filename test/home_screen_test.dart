@@ -11,6 +11,33 @@ import 'package:provider/provider.dart';
 
 void main() {
   group('HomeProvider Tests', () {
+    test('Starts disconnected with no data flowing until worker connects band', () async {
+      final wearableSource = MockWearableSource();
+      final dataRepository = MockDataRepository();
+      final provider = HomeProvider(
+        wearableSource: wearableSource,
+        dataRepository: dataRepository,
+        userId: 1,
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      expect(provider.isDisconnected, isTrue);
+      expect(provider.isConnected, isFalse);
+      expect(provider.heartRate, 0);
+      expect(provider.spo2, 0);
+
+      await provider.retryConnection();
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+
+      expect(provider.isConnected, isTrue);
+      expect(provider.heartRate, greaterThan(0));
+      expect(provider.spo2, greaterThan(0));
+
+      provider.dispose();
+      await wearableSource.disconnect();
+    });
+
     test('Initializes with connected state and loads initial data', () async {
       final wearableSource = MockWearableSource();
       final dataRepository = MockDataRepository();
@@ -18,6 +45,7 @@ void main() {
         wearableSource: wearableSource,
         dataRepository: dataRepository,
         userId: 1,
+        autoConnect: true,
       );
 
       // Wait for connect (600ms) and initial loads (up to 400ms)
@@ -41,6 +69,7 @@ void main() {
         wearableSource: wearableSource,
         dataRepository: dataRepository,
         userId: 1,
+        autoConnect: true,
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 1200));
@@ -69,6 +98,7 @@ void main() {
         wearableSource: wearableSource,
         dataRepository: dataRepository,
         userId: 1,
+        autoConnect: true,
       );
 
       await Future<void>.delayed(const Duration(milliseconds: 1200));
@@ -111,6 +141,7 @@ void main() {
         wearableSource: wearableSource,
         dataRepository: dataRepository,
         userId: 1,
+        autoConnect: true,
       );
 
       await tester.pumpWidget(buildTestApp(provider));
@@ -164,6 +195,7 @@ void main() {
         wearableSource: wearableSource,
         dataRepository: dataRepository,
         userId: 1,
+        autoConnect: true,
       );
 
       await tester.pumpWidget(buildTestApp(provider));
@@ -213,6 +245,7 @@ void main() {
         wearableSource: wearableSource,
         dataRepository: dataRepository,
         userId: 1,
+        autoConnect: true,
       );
 
       await tester.pumpWidget(buildTestApp(provider));

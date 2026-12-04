@@ -436,7 +436,7 @@ class _ConnectionBanner extends StatelessWidget {
             SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Disconnected - Tap to retry',
+                'No band connected - Tap to connect',
                 style: TextStyle(
                   color: Color(0xFFB91C1C),
                   fontSize: 14,

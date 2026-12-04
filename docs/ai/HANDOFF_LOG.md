@@ -456,7 +456,9 @@ Each agent appends an entry at session end. Read the latest entry first to get c
 - Added `ShiftSessionProvider` managing explicit session states, launch/resume/band-connect refreshes, AUTO bootstrap + `409 SESSION_REQUIRED` handling, manual start + `409 SHIFT_TYPE_SELECTION_REQUIRED` picker (no retry loop on repeated conflict or empty list), `SESSION_ALREADY_ACTIVE` recovery, uncertain network reconciliation, non-optimistic online end (`CLOSED`/`AUTO_CLOSED`) with post-end auto-start suppression while band stays connected, and `401` handling via `AuthProvider.handleUnauthorized`.
 - Added persistent `Start session` / `End session` card with End confirmation dialog and Shift Type picker in `SettingsScreen`, plus Home manual-start CTA on `409 SESSION_REQUIRED`.
 - Configured mock startup in `main.dart` with no active session (`MockDataRepository(initialActiveSession: false, autoStartEligible: false)`).
-- Added unit and widget tests in `test/api_data_repository_test.dart` and `test/shift_session_flow_test.dart`.
+- Updated `HomeProvider` (`autoConnect` defaults to `false`) so no band is connected on app launch until the worker connects the band; disconnecting resets vitals to 0.
+- Updated `ShiftSessionProvider`, `OfflineSyncService`, and `SettingsScreen` so logout disconnects the band and clears queued API batches, queued batches tag `user_id`, and pre-session batches never hit bootstrap or set `SESSION_REQUIRED` while the band is disconnected.
+- Added unit and widget tests in `test/api_data_repository_test.dart`, `test/shift_session_flow_test.dart`, and `test/home_screen_test.dart`.
 
 **Files touched:**
 - `lib/core/errors/exceptions.dart`
@@ -490,7 +492,7 @@ Each agent appends an entry at session end. Read the latest entry first to get c
 **Decisions made:** D-27 (Settings Start/End control, Home manual-start CTA only on `SESSION_REQUIRED`, mock fallback for unimplemented routes, mock mode starts with no active session).
 **Problems encountered:** None. No live backend credentials were used; all API contract and UI flows are verified with mocked HTTP/repository tests.
 **What the next agent must know:**
-- `dart analyze` is clean (0 issues) and all 92 tests in `flutter test` passed.
+- `dart analyze` is clean (0 issues) and all 94 tests in `flutter test` passed.
 - Real shift-session and sensor-ingestion APIs run when built with `--dart-define=USE_MOCKS=false` (classifications/history/alerts/self-report stay on mock fallback until backend exposes them).
 - Real BLE (`T-10`) remains blocked on vendor Service/Characteristic UUIDs; `MockWearableSource` supplies sensor packets in both modes for now.
 - Live backend smoke testing with real employee credentials remains to be run against the deployed backend.

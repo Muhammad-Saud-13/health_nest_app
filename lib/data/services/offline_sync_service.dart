@@ -24,12 +24,14 @@ class QueuedSensorBatch {
   final int queueItemId;
   final SensorBatchRequest batch;
   final int? sessionId;
+  final int? userId;
   final DateTime createdAt;
 
   const QueuedSensorBatch({
     required this.queueItemId,
     required this.batch,
     required this.sessionId,
+    this.userId,
     required this.createdAt,
   });
 }
@@ -39,6 +41,7 @@ enum BatchUploadDisposition {
   sessionRequired,
   retryableFailure,
   unauthorized,
+  differentUser,
   permanentFailure,
 }
 
@@ -81,6 +84,9 @@ class BatchUploadOutcome {
         disposition: BatchUploadDisposition.unauthorized,
         errorMessage: errorMessage,
       );
+
+  const BatchUploadOutcome.differentUser()
+    : this._(disposition: BatchUploadDisposition.differentUser);
 
   const BatchUploadOutcome.permanentFailure([String? errorMessage])
     : this._(
@@ -219,11 +225,16 @@ class OfflineSyncService extends ChangeNotifier {
   Future<List<SensorBatchRequest>> enqueueApiSensorPackets(
     List<SensorPacket> packets, {
     int? sessionId,
+    int? userId,
   }) async {
     if (packets.isEmpty) return const [];
     final createdBatches = _splitIntoContractBatches(packets);
     for (final batch in createdBatches) {
-      await enqueueApiSensorBatch(batch, sessionId: sessionId);
+      await enqueueApiSensorBatch(
+        batch,
+        sessionId: sessionId,
+        userId: userId,
+      );
     }
     return createdBatches;
   }
@@ -233,12 +244,14 @@ class OfflineSyncService extends ChangeNotifier {
   Future<void> enqueueApiSensorBatch(
     SensorBatchRequest batch, {
     int? sessionId,
+    int? userId,
   }) async {
     if (batch.packets.isEmpty) return;
     try {
       await _localStore.enqueue(kApiSensorBatchQueue, {
         'batch_id': batch.batchId,
         'session_id': sessionId,
+        if (userId != null) 'user_id': userId,
         'packets': batch.packets.map((p) => p.toJson()).toList(),
       });
       await _refreshPendingCount();
@@ -248,6 +261,16 @@ class OfflineSyncService extends ChangeNotifier {
       _lastError = 'Failed to queue sensor batch: $e';
       _safeNotify();
     }
+  }
+
+  /// Clear queued API sensor batches (e.g., on explicit logout).
+  Future<void> clearApiSensorQueue() async {
+    await _localStore.clear(kApiSensorBatchQueue);
+    _recentRejections.clear();
+    _consecutiveFailures = 0;
+    _nextRetryAt = null;
+    await _refreshPendingCount();
+    _safeNotify();
   }
 
   /// Peek pending API sensor batches in FIFO order without removing them.
@@ -419,10 +442,12 @@ class OfflineSyncService extends ChangeNotifier {
     try {
       final batch = SensorBatchRequest.fromJson(item.payload);
       final sessionId = item.payload['session_id'] as int?;
+      final userId = item.payload['user_id'] as int?;
       return QueuedSensorBatch(
         queueItemId: item.id,
         batch: batch,
         sessionId: sessionId,
+        userId: userId,
         createdAt: item.createdAt,
       );
     } catch (e) {
@@ -473,6 +498,9 @@ class OfflineSyncService extends ChangeNotifier {
         case BatchUploadDisposition.unauthorized:
           _lastError = outcome.errorMessage;
           return processedCount;
+        case BatchUploadDisposition.differentUser:
+          // Leave another employee's batch queued without blocking current user.
+          continue;
         case BatchUploadDisposition.retryableFailure:
           // Retain exact batch_id and payload; schedule bounded backoff.
           _consecutiveFailures++;

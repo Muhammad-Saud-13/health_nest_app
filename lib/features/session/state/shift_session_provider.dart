@@ -175,8 +175,12 @@ class ShiftSessionProvider extends ChangeNotifier {
         _wearableSource.currentState != WearableConnectionState.connected;
 
     _connectionSub = _wearableSource.connectionStateStream.listen((connState) {
-      if (connState == WearableConnectionState.disconnected ||
-          connState == WearableConnectionState.reconnecting) {
+      if (connState == WearableConnectionState.disconnected) {
+        _wasDisconnected = true;
+        _requiresManualStart = false;
+        _pendingPackets.clear();
+        _safeNotify();
+      } else if (connState == WearableConnectionState.reconnecting) {
         _wasDisconnected = true;
       } else if (connState == WearableConnectionState.connected) {
         if (_wasDisconnected) {
@@ -224,13 +228,24 @@ class ShiftSessionProvider extends ChangeNotifier {
       _suppressAutoStart = false;
       _isUncertainOutcome = false;
       _errorMessage = null;
+      _rejectedPackets.clear();
       _pendingPackets.clear();
+      _wasDisconnected = true;
       _state = ShiftSessionUiState.noActive;
+      if (_wearableSource.currentState != WearableConnectionState.disconnected) {
+        unawaited(_wearableSource.disconnect());
+      }
       _safeNotify();
       return;
     }
 
     if (authChanged) {
+      _requiresManualStart = false;
+      _suppressAutoStart = false;
+      _lastEndedSession = null;
+      _errorMessage = null;
+      _rejectedPackets.clear();
+      _pendingPackets.clear();
       await refreshActiveSession();
     }
   }
@@ -671,6 +686,9 @@ class ShiftSessionProvider extends ChangeNotifier {
 
   void _onSensorPacket(SensorPacket packet) {
     if (!_isAuthenticated) return;
+    if (_wearableSource.currentState != WearableConnectionState.connected) {
+      return;
+    }
     if (_suppressAutoStart && !hasActiveSession) {
       // Stop uploading new sensor data after a session has ended while the
       // wristband stays connected.
@@ -721,6 +739,7 @@ class ShiftSessionProvider extends ChangeNotifier {
           await syncService.enqueueApiSensorBatch(
             batch,
             sessionId: _activeSession?.id,
+            userId: _userId,
           );
         } else {
           final outcome = await _uploadQueuedBatch(
@@ -728,6 +747,7 @@ class ShiftSessionProvider extends ChangeNotifier {
               queueItemId: 0,
               batch: batch,
               sessionId: _activeSession?.id,
+              userId: _userId,
               createdAt: DateTime.now(),
             ),
           );
@@ -756,6 +776,10 @@ class ShiftSessionProvider extends ChangeNotifier {
       return const BatchUploadOutcome.unauthorized('Authentication required.');
     }
 
+    if (queued.userId != null && queued.userId != _userId) {
+      return const BatchUploadOutcome.differentUser();
+    }
+
     if (_connectivityService?.currentStatus == ConnectivityStatus.offline) {
       return const BatchUploadOutcome.retryableFailure(
         'Device is offline; sensor batch queued.',
@@ -763,6 +787,14 @@ class ShiftSessionProvider extends ChangeNotifier {
     }
 
     final targetSessionId = queued.sessionId ?? _activeSession?.id;
+
+    if (targetSessionId == null &&
+        _wearableSource.currentState != WearableConnectionState.connected) {
+      // Do not hit bootstrap or set SESSION_REQUIRED while no band is connected.
+      return const BatchUploadOutcome.retryableFailure(
+        'Wristband is disconnected.',
+      );
+    }
 
     if (targetSessionId != null) {
       try {
