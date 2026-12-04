@@ -7,6 +7,8 @@ import '../../../core/theme.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../data/models/alert.dart';
 import '../../../data/sources/mock_wearable_source.dart';
+import '../../session/presentation/session_dialogs.dart';
+import '../../session/state/shift_session_provider.dart';
 import '../state/home_provider.dart';
 
 /// The primary Home Screen of the HealthNest application.
@@ -19,6 +21,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final home = context.watch<HomeProvider>();
+    final session = Provider.of<ShiftSessionProvider?>(context);
 
     return Scaffold(
       backgroundColor: AppColors.canvasBackground,
@@ -42,13 +45,42 @@ class HomeScreen extends StatelessWidget {
 
                     // 2. Shift Status Line
                     _ShiftStatusLine(
-                      shiftText: home.shiftStartTimeFormatted,
+                      shiftText: _buildShiftStatusText(home, session),
                       onCheckInTap: () => Navigator.pushNamed(
                         context,
                         AppConstants.routeCheckIn,
                       ),
                     ),
                     const SizedBox(height: 14),
+
+                    // 2a. Manual-start CTA when automatic start is unavailable (409 SESSION_REQUIRED)
+                    if (session != null &&
+                        session.requiresManualStart &&
+                        !session.hasActiveSession) ...[
+                      _ManualStartPromptCard(
+                        session: session,
+                        onStartTap: () =>
+                            handleManualStartWithPicker(context, session),
+                      ),
+                      const SizedBox(height: 14),
+                    ] else if (session != null &&
+                        session.errorMessage != null &&
+                        !session.hasActiveSession) ...[
+                      _SessionErrorBanner(
+                        message: session.errorMessage!,
+                        onDismiss: session.clearError,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+
+                    if (session != null &&
+                        session.rejectedPackets.isNotEmpty) ...[
+                      _PacketRejectionBanner(
+                        count: session.rejectedPackets.length,
+                        onDismiss: session.clearRejections,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
 
                     // Shift Self Report Prompt Banner (FR-8.1 - Once per shift)
                     if (!home.shiftCheckInDone) ...[
@@ -121,6 +153,32 @@ class HomeScreen extends StatelessWidget {
         onTap: (index) => _handleNavigation(context, index),
       ),
     );
+  }
+
+  String _buildShiftStatusText(
+    HomeProvider home,
+    ShiftSessionProvider? session,
+  ) {
+    if (session == null) {
+      return home.shiftStartTimeFormatted;
+    }
+    if (session.state == ShiftSessionUiState.loading) {
+      return 'Checking shift session...';
+    }
+    if (session.hasActiveSession) {
+      final method = session.activeSession!.isAuto ? 'Auto' : 'Manual';
+      final time = session.formattedStartTime;
+      return time != null
+          ? 'Shift active since $time ($method)'
+          : 'Shift active ($method)';
+    }
+    if (session.isOffline && session.isUncertainOutcome) {
+      return 'Session status unavailable (offline)';
+    }
+    if (session.lastEndedSession?.isAutoClosed == true) {
+      return 'Last session auto-closed';
+    }
+    return 'No active shift session';
   }
 
   void _handleNavigation(BuildContext context, int index) {
@@ -454,9 +512,198 @@ class _ShiftStatusLine extends StatelessWidget {
               ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(width: 12),
         const Divider(height: 1, thickness: 1, color: Color(0xFFD8DFEB)),
       ],
+    );
+  }
+}
+
+class _ManualStartPromptCard extends StatelessWidget {
+  const _ManualStartPromptCard({
+    required this.session,
+    required this.onStartTap,
+  });
+
+  final ShiftSessionProvider session;
+  final VoidCallback onStartTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isStarting = session.state == ShiftSessionUiState.starting;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.stateGettingReadyBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.stateGettingReadyBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                color: AppColors.stateGettingReady,
+                size: 22,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'No unique shift assignment was available',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Automatic session start could not match a single assignment. Start a session manually to continue tracking.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (session.errorMessage != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.errorBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.errorBorder),
+              ),
+              child: Text(
+                session.errorMessage!,
+                style: const TextStyle(fontSize: 12, color: AppColors.error),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: session.isBusy ? null : onStartTap,
+              icon: isStarting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.play_circle_outline_rounded),
+              label: Text(isStarting ? 'Starting session...' : 'Start session'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SessionErrorBanner extends StatelessWidget {
+  const _SessionErrorBanner({required this.message, required this.onDismiss});
+
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.errorBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.errorBorder),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(fontSize: 13, color: AppColors.error),
+            ),
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            icon: const Icon(Icons.close_rounded, size: 16, color: AppColors.error),
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PacketRejectionBanner extends StatelessWidget {
+  const _PacketRejectionBanner({required this.count, required this.onDismiss});
+
+  final int count;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.stateStressedBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.stateStressedBorder),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber_rounded,
+            size: 18,
+            color: AppColors.stateStressed,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '$count sensor packet(s) were rejected by the server.',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.stateStressed,
+              ),
+            ),
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 16,
+              color: AppColors.stateStressed,
+            ),
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -44,6 +44,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-docs
+docs/*
+!docs/ai/
+docs/ai/*
+!docs/ai/API_INTEGRATION.md
 ui_design
 

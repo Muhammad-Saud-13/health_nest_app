@@ -373,3 +373,127 @@ Each agent appends an entry at session end. Read the latest entry first to get c
 
 **Suggested commit message:** `T-09: implement offline queue, automatic sync, and malformed packet safety`
 
+---
+
+### 2026-12-03 — Backend API integration guide
+
+**Tasks worked on:** API integration documentation
+**What changed:**
+- Added `API_INTEGRATION.md` as the multi-session frontend agents' integration handbook, with source-of-truth rules, current endpoint inventory, auth/session/batch workflows, error/retry behavior, unavailable API capabilities, and an implementation checklist.
+- Updated the AI documentation index, architecture, requirements, project brief, schema notes, decisions, and T-11 status to point to the verified backend contract and distinguish implemented routes from missing capabilities.
+- Corrected stale assumptions that the API contract was unavailable; T-11 implementation remains not started.
+
+**Files touched:**
+- `docs/ai/API_INTEGRATION.md`
+- `docs/ai/00_START_HERE.md`
+- `docs/ai/01_PROJECT_BRIEF.md`
+- `docs/ai/02_ARCHITECTURE.md`
+- `docs/ai/03_REQUIREMENTS_APP.md`
+- `docs/ai/04_DB_SCHEMA.md`
+- `docs/ai/06_DECISIONS.md`
+- `docs/ai/PROGRESS.md`
+- `docs/ai/HANDOFF_LOG.md`
+
+**Decisions made:** No new product decisions. Treated the backend contract and verified live OpenAPI as authority; historical API assumptions are marked superseded.
+**Problems encountered:** No implementation issues. The worktree already had an unrelated `.gitignore` edit; it was left unchanged.
+**What the next agent must know:**
+- Read `API_INTEGRATION.md` before any API integration work and verify the backend's current schema if available.
+- Current backend routes support authentication, shift sessions/types, and sensor ingestion only. Classification/history, alerts, and self-report endpoints are not currently exposed.
+- No Flutter API implementation or live smoke test was performed in this documentation task.
+
+**Suggested commit message:** `docs: add backend API integration guide for app agents`
+
+---
+
+### 2026-12-03 — Employee auth API integration
+
+**Tasks worked on:** T-11 (auth API slice)
+**What changed:**
+- Added `ApiAuthRepository` for login, current-user restoration, bearer-authenticated logout, secure token storage, network/error handling, timeouts, and login `Retry-After` handling.
+- Enforced employee-only access in real and mock authentication; HR/inactive accounts are not accepted into the employee app.
+- Replaced the forgot-password request form with a Human Resources support screen; the app does not call the backend reset endpoint.
+- Wired real auth selection through `--dart-define=USE_MOCKS=false` while keeping mock mode as the default. Added configurable API base URL.
+- Updated auth integration guidance, UI guide, decisions, and T-11 status.
+
+**Files touched:**
+- `lib/core/config.dart`
+- `lib/data/models/user.dart`
+- `lib/data/repositories/auth_repository.dart`
+- `lib/data/repositories/api_auth_repository.dart`
+- `lib/data/repositories/mock_auth_repository.dart`
+- `lib/features/auth/presentation/forgot_password_screen.dart`
+- `lib/features/auth/presentation/login_screen.dart`
+- `lib/features/auth/state/auth_provider.dart`
+- `lib/features/settings/presentation/settings_screen.dart`
+- `lib/main.dart`
+- `test/api_auth_repository_test.dart`
+- `test/mock_layer_test.dart`
+- `docs/ai/API_INTEGRATION.md`
+- `docs/ai/06_DECISIONS.md`
+- `docs/ai/07_UI_GUIDE.md`
+- `docs/ai/PROGRESS.md`
+- `docs/ai/HANDOFF_LOG.md`
+
+**Decisions made:** D-26 — employee-only mobile authentication; password help directs to Human Resources.
+**Problems encountered:** No blockers. No live backend credentials were available or used.
+**What the next agent must know:**
+- Run with `--dart-define=USE_MOCKS=false` to select the real auth API; other APIs remain mock implementations.
+- HR login responses are rejected before the returned token is persisted. Only active `EMPLOYEE` users can restore an authenticated app session.
+- Forgot password is UI-only contact guidance; do not call `POST /api/v1/auth/forgot-password`.
+- `flutter analyze` passed and the full Flutter suite passed (68 tests). No live API smoke test was performed.
+
+**Suggested commit message:** `T-11: integrate employee authentication APIs`
+
+---
+
+### 2026-12-04 — Shift session & sensor ingestion API integration
+
+**Tasks worked on:** T-11 (shift-sessions, shift-types, and sensor-ingestion API slice)
+**What changed:**
+- Added `ShiftType`, `SensorBatchRequest`, `SensorBatchResult`, `BootstrapSensorBatchResult`, `SensorPacketRejection`, `UuidGenerator`, and `ApiException`; updated `ShiftSession` with `assignmentId` and `SensorPacket.toJson()` to emit UTC timestamps (`Z`) and omit null `local_heart_rate`.
+- Implemented `ApiDataRepository` for `GET /me/shift-sessions/active`, `POST /me/shift-sessions`, `POST /me/shift-sessions/{id}/end`, `GET /me/shift-types`, `POST /me/sensor-data`, and `POST /me/shift-sessions/{id}/sensor-data`, with `fallbackMockRepository` for unimplemented classification/history/alert/self-report routes when `USE_MOCKS=false`.
+- Extended `OfflineSyncService` with `kApiSensorBatchQueue` persisting immutable `SensorBatchRequest` (`batch_id` UUID + packets) for idempotent retries and post-manual-start uploads.
+- Added `ShiftSessionProvider` managing explicit session states, launch/resume/band-connect refreshes, AUTO bootstrap + `409 SESSION_REQUIRED` handling, manual start + `409 SHIFT_TYPE_SELECTION_REQUIRED` picker (no retry loop on repeated conflict or empty list), `SESSION_ALREADY_ACTIVE` recovery, uncertain network reconciliation, non-optimistic online end (`CLOSED`/`AUTO_CLOSED`) with post-end auto-start suppression while band stays connected, and `401` handling via `AuthProvider.handleUnauthorized`.
+- Added persistent `Start session` / `End session` card with End confirmation dialog and Shift Type picker in `SettingsScreen`, plus Home manual-start CTA on `409 SESSION_REQUIRED`.
+- Configured mock startup in `main.dart` with no active session (`MockDataRepository(initialActiveSession: false, autoStartEligible: false)`).
+- Added unit and widget tests in `test/api_data_repository_test.dart` and `test/shift_session_flow_test.dart`.
+
+**Files touched:**
+- `lib/core/errors/exceptions.dart`
+- `lib/core/utils/uuid.dart` (new)
+- `lib/data/data.dart`
+- `lib/data/models/sensor_batch.dart` (new)
+- `lib/data/models/sensor_packet.dart`
+- `lib/data/models/shift_session.dart`
+- `lib/data/models/shift_type.dart` (new)
+- `lib/data/repositories/api_data_repository.dart` (new)
+- `lib/data/repositories/data_repository.dart`
+- `lib/data/repositories/mock_data_repository.dart`
+- `lib/data/services/offline_sync_service.dart`
+- `lib/features/auth/state/auth_provider.dart`
+- `lib/features/checkin/presentation/checkin_screen.dart`
+- `lib/features/home/presentation/home_screen.dart`
+- `lib/features/home/state/home_provider.dart`
+- `lib/features/session/presentation/session_dialogs.dart` (new)
+- `lib/features/session/state/shift_session_provider.dart` (new)
+- `lib/features/settings/presentation/settings_screen.dart`
+- `lib/main.dart`
+- `test/api_data_repository_test.dart` (new)
+- `test/mock_layer_test.dart`
+- `test/offline_sync_test.dart`
+- `test/shift_session_flow_test.dart` (new)
+- `docs/ai/06_DECISIONS.md`
+- `docs/ai/API_INTEGRATION.md`
+- `docs/ai/PROGRESS.md`
+- `docs/ai/HANDOFF_LOG.md`
+
+**Decisions made:** D-27 (Settings Start/End control, Home manual-start CTA only on `SESSION_REQUIRED`, mock fallback for unimplemented routes, mock mode starts with no active session).
+**Problems encountered:** None. No live backend credentials were used; all API contract and UI flows are verified with mocked HTTP/repository tests.
+**What the next agent must know:**
+- `dart analyze` is clean (0 issues) and all 92 tests in `flutter test` passed.
+- Real shift-session and sensor-ingestion APIs run when built with `--dart-define=USE_MOCKS=false` (classifications/history/alerts/self-report stay on mock fallback until backend exposes them).
+- Real BLE (`T-10`) remains blocked on vendor Service/Characteristic UUIDs; `MockWearableSource` supplies sensor packets in both modes for now.
+- Live backend smoke testing with real employee credentials remains to be run against the deployed backend.
+
+**Suggested commit message:** `T-11: integrate shift-session, shift-type, and sensor-ingestion APIs`
+

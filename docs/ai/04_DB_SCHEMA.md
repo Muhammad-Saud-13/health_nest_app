@@ -22,17 +22,21 @@ Source: `DATABASE SCHEMA v1`. The app does **NOT** access the database directly 
 
 The app communicates with the backend API. It **reads or writes** these entities:
 
-| Entity | App reads | App writes | Model class needed |
+| Entity | Product data needed | Current mobile API support | Model class needed |
 |---|---|---|---|
-| `users` | Own profile (login response) | — | `User` |
-| `shift_sessions` | Active session info | Start/end shift (if applicable) | `ShiftSession` |
-| `classifications` | Own history (24h) | — (backend writes) | `Classification` |
-| `spo2_readings` | Live value displayed | — (backend writes) | `Spo2Reading` |
-| `alerts` | Own alerts | — | `Alert` |
-| `checkins` | — | Submit check-in | `CheckIn` |
+| `users` | Own profile | Login response and current-user route | `User` |
+| `shift_sessions` | Active session info | Read active, start, end | `ShiftSession` |
+| `classifications` | Own history (24h) | Not exposed | `Classification` |
+| `spo2_readings` | Live value/history | Not exposed as a read route; live value comes from BLE | `Spo2Reading` |
+| `alerts` | Own alerts | Not exposed | `Alert` |
+| `checkins` | Submit self-report | Not exposed | `CheckIn` |
 
-The app also sends **raw sensor data** to the backend (not a DB table — the backend buffers and processes it).
+The app also sends **raw sensor data** to the backend (not a DB table — the backend ingests it). Sensor ingestion is currently exposed through bootstrap and session-scoped batch routes.
 
-## API Contract: TBD
+## API Contract
 
-The backend API does not exist yet. Assumed endpoints are listed in `06_DECISIONS.md` as **ASSUMPTIONS** (D-10 through D-16). Do not hardcode them — they will change when the backend team provides the real contract.
+The implemented backend API and its limits are documented in
+`API_INTEGRATION.md` and `../orignal/05_API_CONTRACT.md`. Database tables and
+requirements do not imply that an API route exists: classification/history,
+SpO2 history, alerts, and self-report routes are not currently exposed to the
+mobile app. Never call guessed endpoints or access the database directly.

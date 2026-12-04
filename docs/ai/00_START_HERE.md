@@ -4,15 +4,20 @@
 
 **HealthNest** is an employee wellbeing monitoring system for industrial workers.
 A custom ESP32 wristband streams sensor data over BLE to a Flutter mobile app,
-which forwards it to a Flask backend for ML-based stress classification.
-**Your scope is the Flutter mobile app ONLY.** Backend, ML model, wristband firmware,
-and React web dashboard are owned by others or do not exist yet.
+which sends sensor batches to the backend over REST.
+**Your scope is the Flutter mobile app ONLY.** Backend, ML model, wristband
+firmware, and React web dashboard are owned by others; some components may
+still be under development.
+
+For API integration, the backend is the source of truth. The mobile app and its
+documentation must adapt to verified backend routes and schemas; see
+`API_INTEGRATION.md`.
 
 ## Reading Order
 
 1. **Always read first:** this file (`00_START_HERE.md`) + `PROGRESS.md`.
 2. **Read other `/docs/ai/` files ONLY when relevant** to the task you are working on.
-3. **Read `/docs/orignal/` ONLY if** a `/docs/ai/` file is ambiguous (note: folder is spelled `orignal`).
+3. **For general app context, read `/docs/orignal/` only if** an `/docs/ai/` file is ambiguous (the folder is spelled `orignal`). API integration is the exception: follow `API_INTEGRATION.md` and consult the backend contract and schema it names.
 
 ## File Map
 
@@ -25,14 +30,17 @@ and React web dashboard are owned by others or do not exist yet.
 | `05_BLE_SPEC.md` | You are working on wearable connection, BLE, or the packet parser |
 | `06_DECISIONS.md` | You are making or reviewing a design decision |
 | `07_UI_GUIDE.md` | You are building or changing any screen |
+| `API_INTEGRATION.md` | You are implementing, reviewing, or debugging backend API integration |
 | `PROGRESS.md` | Always (task list, blockers, open questions) |
 | `HANDOFF_LOG.md` | At session start (context from previous agent) and at session end (write your entry) |
+| `../orignal/05_API_CONTRACT.md` | Read as directed by `API_INTEGRATION.md` for endpoint details or backend behavior |
 
 ## Mandatory Rules for Every Agent
 
 | # | Rule |
 |---|---|
 | a | **Never invent** requirements, endpoints, UUIDs, packet formats, or features. If it is not in the docs, ask Saud. |
+| n | For backend calls, follow `API_INTEGRATION.md` and `../orignal/05_API_CONTRACT.md`. Verify newer backend behavior when available; do not infer routes from requirements or mocks. |
 | b | Work on **ONE task** from `PROGRESS.md` at a time, in order. Small commits: `"T-XX: short description"`. |
 | c | **Never remove or bypass the mock layer.** Real BLE/API plug in behind the same interfaces. Switch only via `USE_MOCKS` flag in `core/config.dart`. |
 | d | Mobile app shows **exactly two ML states: Calm and Stressed.** SpO2 is displayed and alerted separately — never part of ML state. |

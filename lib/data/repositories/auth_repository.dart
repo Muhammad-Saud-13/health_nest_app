@@ -11,9 +11,6 @@ abstract class AuthRepository {
   /// Retrieve currently logged-in user profile if session is active.
   Future<User?> getCurrentUser();
 
-  /// Request password reset link or instructions.
-  Future<bool> forgotPassword({required String email});
-
   /// Check whether an active authenticated session exists.
   Future<bool> isAuthenticated();
 }

@@ -399,7 +399,7 @@ void main() {
       final json = original.toJson();
       final restored = SensorPacket.fromJson(json);
 
-      expect(restored.timestamp, original.timestamp);
+      expect(restored.timestamp.toUtc(), original.timestamp.toUtc());
       expect(restored.ppgRaw, original.ppgRaw);
       expect(restored.accelX, original.accelX);
       expect(restored.accelY, original.accelY);

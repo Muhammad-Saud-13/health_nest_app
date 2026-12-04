@@ -5,6 +5,7 @@ import '../../../core/theme.dart';
 import '../../../data/repositories/data_repository.dart';
 import '../../auth/state/auth_provider.dart';
 import '../../home/state/home_provider.dart';
+import '../../session/state/shift_session_provider.dart';
 import '../state/checkin_provider.dart';
 
 /// Helper to show the check-in modal as a bottom sheet.
@@ -79,10 +80,12 @@ class CheckInModalContent extends StatelessWidget {
     final checkIn = context.watch<CheckInProvider>();
     final auth = context.watch<AuthProvider>();
     final home = context.watch<HomeProvider>();
+    final session = Provider.of<ShiftSessionProvider?>(context);
 
     final userId = auth.currentUser?.id ?? 1;
     // Session ID from active shift or fallback default
-    final sessionId = home.shiftStartTime != null ? 101 : 101;
+    final sessionId =
+        session?.activeSession?.id ?? (home.shiftStartTime != null ? 101 : 101);
 
     final content = Container(
       decoration: isModal

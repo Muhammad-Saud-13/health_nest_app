@@ -26,8 +26,8 @@ lib/
 │       ├── data_repository.dart          # Interface (classifications, history, alerts, check-ins)
 │       ├── mock_auth_repository.dart
 │       ├── mock_data_repository.dart
-│       ├── api_auth_repository.dart      # Real API (T-11, blocked)
-│       ├── api_data_repository.dart      # Real API (T-11, blocked)
+│       ├── api_auth_repository.dart      # Real API (T-11)
+│       ├── api_data_repository.dart      # Real API (T-11; only implemented routes)
 │       ├── local_store.dart              # Offline queue interface + impl
 │       └── packet_parser.dart            # Interface + impl (swappable format)
 ├── features/
@@ -98,4 +98,4 @@ Data flows **down** from UI → Provider → Repository/Source, and **up** via s
 
 1. **SpO2**: Direct from BLE stream → UI display.
 2. **Live Local HR**: App runs a lightweight local PPG peak detector on incoming byte stream for instant UI feedback.
-3. **Backend Processing**: App streams 5s raw PPG batches (`POST /sensor-data`) to backend. Backend computes precise HR + HRV (RMSSD) + ML State (Calm/Stressed) and returns classification state & alerts to the app.
+3. **Backend Ingestion**: App uploads sensor batches using the implemented bootstrap or session-scoped routes. The current backend contract does not expose classification, history, or alert read routes; see `API_INTEGRATION.md` before implementing API-dependent features.

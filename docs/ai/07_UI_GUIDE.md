@@ -114,8 +114,9 @@ Extracted from Google Stitch mockups in `/ui_design/`. Requirements (`03_REQUIRE
 
 1. **Disconnected / Reconnecting BLE States**:
    - Amber banner (`#FEF3C7`, `Reconnecting...`) and Red banner (`#FEE2E2`, `Disconnected - Tap to retry`).
-2. **Forgot Password Screen**:
-   - Clean card matching Login style with Email input, Submit button, and "Return to Login".
+2. **Password Help Screen**:
+   - Matching Login style with a clear instruction to contact the Human Resource Department and a "Back to Login" button.
+   - Do not ask for an email or call the backend password-reset endpoint.
 3. **Low SpO2 Alert Card (< 95%)**:
    - Separate warning card on Home Screen when SpO2 drops below 95%.
 

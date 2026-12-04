@@ -2,7 +2,10 @@
 
 Extracted from `Requirements_v1`. Only requirements relevant to the mobile app. Original IDs and priorities preserved. Priority: **M** = Must, **S** = Should.
 
-> Requirements marked 🔌 are backend-dependent and will be **mocked** until the backend API exists.
+> 🔌 marks a backend-dependent feature. The currently implemented API surface and
+> integration status are in `API_INTEGRATION.md`; some routes exist, while
+> classification/history, alert, and self-report routes are still unavailable.
+> A route existing does not mean the Flutter client has already integrated it.
 
 ## Authentication (FR-1)
 

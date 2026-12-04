@@ -27,7 +27,7 @@ class User {
       employeeCode: json['employee_code'] as String,
       name: json['name'] as String,
       email: json['email'] as String,
-      role: json['role'] as String? ?? 'EMPLOYEE',
+      role: json['role'] as String,
       departmentId: json['department_id'] as int?,
       plantId: json['plant_id'] as int?,
       designation: json['designation'] as String?,

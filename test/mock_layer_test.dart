@@ -41,11 +41,13 @@ void main() {
       expect(await authRepo.getCurrentUser(), isNull);
     });
 
-    test('forgot password validates email format', () async {
-      final valid = await authRepo.forgotPassword(email: 'worker@test.com');
-      final invalid = await authRepo.forgotPassword(email: 'not-an-email');
-      expect(valid, isTrue);
-      expect(invalid, isFalse);
+    test('HR account cannot log in to the employee app', () async {
+      final user = await authRepo.login(
+        email: 'supervisor@healthnest.com',
+        password: 'password123',
+      );
+      expect(user, isNull);
+      expect(await authRepo.isAuthenticated(), isFalse);
     });
   });
 
@@ -116,20 +118,26 @@ void main() {
     });
 
     test('start and end shift session updates state', () async {
-      final session = await dataRepo.startShiftSession(userId: 1);
+      final repo = MockDataRepository(initialActiveSession: false);
+      final session = await repo.startShiftSession(userId: 1);
       expect(session.status, 'ACTIVE');
 
-      final endedSession = await dataRepo.endShiftSession(sessionId: session.id);
+      final endedSession = await repo.endShiftSession(
+        sessionId: session.id,
+      );
       expect(endedSession.status, 'CLOSED');
       expect(endedSession.endedAt, isNotNull);
     });
 
-    test('getRecentClassifications returns 24h history containing Calm & Stressed', () async {
-      final history = await dataRepo.getRecentClassifications(userId: 1);
-      expect(history, isNotEmpty);
-      expect(history.any((c) => c.isCalm), isTrue);
-      expect(history.any((c) => c.isStressed), isTrue);
-    });
+    test(
+      'getRecentClassifications returns 24h history containing Calm & Stressed',
+      () async {
+        final history = await dataRepo.getRecentClassifications(userId: 1);
+        expect(history, isNotEmpty);
+        expect(history.any((c) => c.isCalm), isTrue);
+        expect(history.any((c) => c.isStressed), isTrue);
+      },
+    );
 
     test('alerts can be fetched and acknowledged', () async {
       final alerts = await dataRepo.getActiveAlerts(userId: 1);

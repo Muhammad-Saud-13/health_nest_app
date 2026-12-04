@@ -18,9 +18,9 @@ HealthNest is an employee wellbeing monitoring system for industrial environment
 - Forwards sensor data to the backend server
 - Displays the employee's current ML state (Calm / Stressed) with colour + icon + text
 - Displays live Heart Rate and live SpO2
-- Shows stress alerts (vibration + on-screen) when stress probability > configurable threshold (default 85%)
+- Shows backend-supported wellness information; live API availability is tracked in `API_INTEGRATION.md`
 - Shows SpO2 critical alert when SpO2 < 95%
-- Offers a 60-second guided breathing exercise after a stress alert
+- Keeps the wellness UI separate from medical diagnosis
 - Provides a self-report check-in (3 tap-based questions, once per shift + on-demand)
 - Shows 24-hour state history
 - Queues data locally when offline, syncs when reconnected
@@ -51,8 +51,8 @@ Wearable (ESP32)
 Flutter Mobile App
     │ HTTPS / REST
     ▼
-Flask Backend Server
-    │ Feature extraction + ML predict
+Backend REST API
+    │ Sensor ingestion and backend processing
     ▼
 PostgreSQL (Supabase)
     │

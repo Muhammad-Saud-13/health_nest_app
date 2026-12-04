@@ -1,50 +1,91 @@
 import 'dart:math';
+
+import '../../core/errors/exceptions.dart';
 import '../models/alert.dart';
 import '../models/check_in.dart';
 import '../models/classification.dart';
+import '../models/sensor_batch.dart';
 import '../models/shift_session.dart';
+import '../models/shift_type.dart';
 import '../models/spo2_reading.dart';
 import 'data_repository.dart';
 
-/// Mock implementation of DataRepository providing canned shift data,
-/// 24h classifications (Calm & Stressed), alerts, and check-in storage.
+/// Mock implementation of [DataRepository] providing canned shift data,
+/// shift types, sensor batch responses, 24h classifications, alerts, and
+/// check-in storage.
 class MockDataRepository implements DataRepository {
   ShiftSession? _activeSession;
   final List<CheckIn> _checkIns = [];
   final List<Alert> _alerts = [];
   final List<Classification> _classifications = [];
   final List<Spo2Reading> _spo2Readings = [];
+  final Map<String, SensorBatchResult> _processedBatches = {};
 
-  MockDataRepository() {
-    _initializeCannedData();
+  bool autoStartEligible;
+  bool requireShiftTypeSelection;
+  bool simulateAutoClosedOnEnd;
+  List<ShiftType> mockShiftTypes;
+
+  MockDataRepository({
+    bool initialActiveSession = true,
+    this.autoStartEligible = true,
+    this.requireShiftTypeSelection = false,
+    this.simulateAutoClosedOnEnd = false,
+    List<ShiftType>? shiftTypes,
+  }) : mockShiftTypes = shiftTypes ?? _defaultShiftTypes() {
+    _initializeCannedData(initialActiveSession: initialActiveSession);
   }
 
-  void _initializeCannedData() {
+  static List<ShiftType> _defaultShiftTypes() => const [
+    ShiftType(
+      id: 1,
+      name: 'Morning Shift',
+      startTime: '08:00:00',
+      endTime: '16:00:00',
+      crossesMidnight: false,
+    ),
+    ShiftType(
+      id: 2,
+      name: 'Afternoon Shift',
+      startTime: '16:00:00',
+      endTime: '00:00:00',
+      crossesMidnight: true,
+    ),
+    ShiftType(
+      id: 3,
+      name: 'Night Shift',
+      startTime: '00:00:00',
+      endTime: '08:00:00',
+      crossesMidnight: false,
+    ),
+  ];
+
+  void _initializeCannedData({required bool initialActiveSession}) {
     final now = DateTime.now();
 
-    // Default active shift starting 2 hours ago
-    _activeSession = ShiftSession(
-      id: 101,
-      userId: 1,
-      shiftTypeId: 1,
-      departmentId: 101,
-      shiftDate: '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
-      startedAt: now.subtract(const Duration(hours: 2)),
-      status: 'ACTIVE',
-      startMethod: 'MANUAL',
-      baselineTemp: 36.4,
-      baselineStatus: 'DONE',
-      baselineWindowCount: 12,
-    );
+    if (initialActiveSession) {
+      _activeSession = ShiftSession(
+        id: 101,
+        userId: 1,
+        shiftTypeId: 1,
+        assignmentId: 22,
+        departmentId: 101,
+        shiftDate:
+            '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
+        startedAt: now.subtract(const Duration(hours: 2)),
+        status: 'ACTIVE',
+        startMethod: 'MANUAL',
+        baselineTemp: 36.4,
+        baselineStatus: 'DONE',
+        baselineWindowCount: 12,
+      );
+    }
 
-    // Generate 24 hours of classification history
-    // Standard schedule: mostly Calm, with a couple of Stressed episodes
     final random = Random(42);
     for (int i = 24; i >= 0; i--) {
       final windowStart = now.subtract(Duration(hours: i));
       final windowEnd = windowStart.add(const Duration(minutes: 5));
 
-      // Simulate a stress episode around 3 hours ago and 14 hours ago
       final isStressWindow = (i == 3 || i == 4 || i == 14);
 
       final double hr = isStressWindow
@@ -77,7 +118,6 @@ class MockDataRepository implements DataRepository {
 
       _classifications.add(classification);
 
-      // Add SpO2 readings
       final spo2Val = (i == 3) ? 94.0 : 97.0 + (random.nextDouble() * 2.0);
       _spo2Readings.add(
         Spo2Reading(
@@ -89,7 +129,6 @@ class MockDataRepository implements DataRepository {
       );
     }
 
-    // Add a canned open alert for sustained stress from earlier
     _alerts.add(
       Alert(
         id: 1,
@@ -101,7 +140,6 @@ class MockDataRepository implements DataRepository {
       ),
     );
 
-    // Add a canned SpO2 low alert (linked to the i==3 window where spo2 was 94%)
     _alerts.add(
       Alert(
         id: 2,
@@ -109,9 +147,14 @@ class MockDataRepository implements DataRepository {
         userId: 1,
         type: 'SPO2_LOW',
         createdAt: now.subtract(const Duration(hours: 3)),
-        status: 'ACK', // Already acknowledged (historical)
+        status: 'ACK',
       ),
     );
+  }
+
+  /// Helper for mock testing to replace or clear the active session.
+  void setMockActiveSession(ShiftSession? session) {
+    _activeSession = session;
   }
 
   @override
@@ -124,13 +167,35 @@ class MockDataRepository implements DataRepository {
   Future<ShiftSession> startShiftSession({
     required int userId,
     String startMethod = 'MANUAL',
+    int? shiftTypeId,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    final now = DateTime.now();
+
+    if (_activeSession != null && _activeSession!.isActive) {
+      throw const ApiException(
+        'A shift session is already active.',
+        code: 'SESSION_ALREADY_ACTIVE',
+        statusCode: 409,
+      );
+    }
+
+    if (requireShiftTypeSelection && shiftTypeId == null) {
+      throw const ApiException(
+        'Please select a shift type to start this session.',
+        code: 'SHIFT_TYPE_SELECTION_REQUIRED',
+        statusCode: 409,
+      );
+    }
+
+    final now = DateTime.now().toUtc();
     _activeSession = ShiftSession(
       id: Random().nextInt(10000) + 200,
       userId: userId,
-      shiftDate: '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
+      shiftTypeId: shiftTypeId ?? 1,
+      assignmentId: shiftTypeId == null ? 22 : null,
+      departmentId: 101,
+      shiftDate:
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
       startedAt: now,
       status: 'ACTIVE',
       startMethod: startMethod,
@@ -143,12 +208,12 @@ class MockDataRepository implements DataRepository {
   @override
   Future<ShiftSession> endShiftSession({required int sessionId}) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
+    final endStatus = simulateAutoClosedOnEnd ? 'AUTO_CLOSED' : 'CLOSED';
     if (_activeSession != null && _activeSession!.id == sessionId) {
-      _activeSession = _activeSession!.copyWith(
-        status: 'CLOSED',
-        endedAt: DateTime.now(),
+      final closed = _activeSession!.copyWith(
+        status: endStatus,
+        endedAt: DateTime.now().toUtc(),
       );
-      final closed = _activeSession!;
       _activeSession = null;
       return closed;
     }
@@ -157,10 +222,111 @@ class MockDataRepository implements DataRepository {
       id: sessionId,
       userId: 1,
       shiftDate: '2026-10-09',
-      startedAt: DateTime.now().subtract(const Duration(hours: 8)),
-      endedAt: DateTime.now(),
-      status: 'CLOSED',
+      startedAt: DateTime.now().toUtc().subtract(const Duration(hours: 8)),
+      endedAt: DateTime.now().toUtc(),
+      status: endStatus,
     );
+  }
+
+  @override
+  Future<List<ShiftType>> getShiftTypes() async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    return List.unmodifiable(mockShiftTypes);
+  }
+
+  @override
+  Future<BootstrapSensorBatchResult> uploadBootstrapSensorBatch(
+    SensorBatchRequest batch,
+  ) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (batch.packets.isEmpty) {
+      throw const ApiException(
+        'Sensor batch cannot be empty.',
+        code: 'INVALID_SENSOR_BATCH',
+        statusCode: 400,
+      );
+    }
+
+    if (_activeSession == null || !_activeSession!.isActive) {
+      if (!autoStartEligible) {
+        throw const ApiException(
+          'No unique eligible shift assignment matched this packet.',
+          code: 'SESSION_REQUIRED',
+          statusCode: 409,
+        );
+      }
+
+      final captureTime = batch.packets.first.timestamp.toUtc();
+      _activeSession = ShiftSession(
+        id: Random().nextInt(10000) + 300,
+        userId: 1,
+        shiftTypeId: 1,
+        assignmentId: 22,
+        departmentId: 101,
+        shiftDate:
+            '${captureTime.year}-${captureTime.month.toString().padLeft(2, '0')}-${captureTime.day.toString().padLeft(2, '0')}',
+        startedAt: captureTime,
+        status: 'ACTIVE',
+        startMethod: 'AUTO',
+        baselineStatus: 'PENDING',
+        baselineWindowCount: 0,
+      );
+    }
+
+    final previous = _processedBatches[batch.batchId];
+    if (previous != null) {
+      return BootstrapSensorBatchResult(
+        sessionId: _activeSession!.id,
+        batchId: batch.batchId,
+        accepted: 0,
+        duplicates: batch.packets.length,
+        rejected: previous.rejected,
+      );
+    }
+
+    final result = BootstrapSensorBatchResult(
+      sessionId: _activeSession!.id,
+      batchId: batch.batchId,
+      accepted: batch.packets.length,
+      duplicates: 0,
+      rejected: const [],
+    );
+    _processedBatches[batch.batchId] = result;
+    return result;
+  }
+
+  @override
+  Future<SensorBatchResult> uploadSessionSensorBatch({
+    required int sessionId,
+    required SensorBatchRequest batch,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    if (batch.packets.isEmpty) {
+      throw const ApiException(
+        'Sensor batch cannot be empty.',
+        code: 'INVALID_SENSOR_BATCH',
+        statusCode: 400,
+      );
+    }
+
+    final previous = _processedBatches[batch.batchId];
+    if (previous != null) {
+      return SensorBatchResult(
+        batchId: batch.batchId,
+        accepted: 0,
+        duplicates: batch.packets.length,
+        rejected: previous.rejected,
+      );
+    }
+
+    final result = SensorBatchResult(
+      batchId: batch.batchId,
+      accepted: batch.packets.length,
+      duplicates: 0,
+      rejected: const [],
+    );
+    _processedBatches[batch.batchId] = result;
+    return result;
   }
 
   @override
@@ -173,13 +339,15 @@ class MockDataRepository implements DataRepository {
     return _classifications
         .where((c) => c.userId == userId && c.windowStart.isAfter(cutoff))
         .toList()
-      ..sort((a, b) => b.windowStart.compareTo(a.windowStart)); // Latest first
+      ..sort((a, b) => b.windowStart.compareTo(a.windowStart));
   }
 
   @override
   Future<Classification?> getLatestClassification({required int userId}) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    final userItems = _classifications.where((c) => c.userId == userId).toList();
+    final userItems = _classifications
+        .where((c) => c.userId == userId)
+        .toList();
     if (userItems.isEmpty) return null;
     userItems.sort((a, b) => b.windowStart.compareTo(a.windowStart));
     return userItems.first;
@@ -207,26 +375,26 @@ class MockDataRepository implements DataRepository {
   }
 
   @override
-  Future<List<Spo2Reading>> getRecentSpo2Readings({required int sessionId}) async {
+  Future<List<Spo2Reading>> getRecentSpo2Readings({
+    required int sessionId,
+  }) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    return _spo2Readings
-        .where((r) => r.sessionId == sessionId)
-        .toList()
+    return _spo2Readings.where((r) => r.sessionId == sessionId).toList()
       ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
   }
 
-  /// Helper to insert a classification for dynamic mock scenarios.
   void addClassification(Classification classification) {
     _classifications.add(classification);
   }
 
-  /// Helper to insert an alert for dynamic mock scenarios.
   void addAlert(Alert alert) {
     _alerts.add(alert);
   }
 
-  /// Generate a sustained stress alert (simulates backend D-24 behaviour).
-  void generateSustainedStressAlert({required int userId, required int sessionId}) {
+  void generateSustainedStressAlert({
+    required int userId,
+    required int sessionId,
+  }) {
     final existingOpen = _alerts.any(
       (a) => a.type == 'STRESS_SUSTAINED' && a.userId == userId && a.isOpen,
     );
@@ -244,7 +412,6 @@ class MockDataRepository implements DataRepository {
     }
   }
 
-  /// Generate a low SpO2 alert (simulates backend SPO2_LOW detection).
   void generateLowSpo2Alert({required int userId, required int sessionId}) {
     final existingOpen = _alerts.any(
       (a) => a.type == 'SPO2_LOW' && a.userId == userId && a.isOpen,

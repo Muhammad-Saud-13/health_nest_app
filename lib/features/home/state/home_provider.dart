@@ -6,6 +6,7 @@ import '../../../core/config.dart';
 import '../../../data/models/alert.dart';
 import '../../../data/models/classification.dart';
 import '../../../data/models/sensor_packet.dart';
+import '../../../data/repositories/api_data_repository.dart';
 import '../../../data/repositories/data_repository.dart';
 import '../../../data/repositories/mock_data_repository.dart';
 import '../../../data/sources/mock_wearable_source.dart';
@@ -198,6 +199,9 @@ class HomeProvider extends ChangeNotifier {
 
       final now = DateTime.now();
       final repo = _dataRepo;
+      final MockDataRepository? mockRepo = repo is MockDataRepository
+          ? repo
+          : (repo is ApiDataRepository ? repo.mockFallback : null);
 
       if (scenario == MockScenario.stressSpike) {
         final stressed = Classification(
@@ -216,10 +220,10 @@ class HomeProvider extends ChangeNotifier {
           isCalibrating: false,
         );
         _latestClassification = stressed;
-        if (repo is MockDataRepository) {
-          repo.addClassification(stressed);
+        if (mockRepo != null) {
+          mockRepo.addClassification(stressed);
           // Simulate backend generating a sustained stress alert (FR-6.2)
-          repo.generateSustainedStressAlert(
+          mockRepo.generateSustainedStressAlert(
             userId: _userId,
             sessionId: 101,
           );
@@ -228,8 +232,8 @@ class HomeProvider extends ChangeNotifier {
       } else if (scenario == MockScenario.lowSpo2) {
         _spo2AlertDismissed = false;
         // Also generate a low SpO2 backend alert
-        if (repo is MockDataRepository) {
-          repo.generateLowSpo2Alert(userId: _userId, sessionId: 101);
+        if (mockRepo != null) {
+          mockRepo.generateLowSpo2Alert(userId: _userId, sessionId: 101);
         }
       } else if (scenario == MockScenario.calm) {
         final calm = Classification(
@@ -248,8 +252,8 @@ class HomeProvider extends ChangeNotifier {
           isCalibrating: false,
         );
         _latestClassification = calm;
-        if (repo is MockDataRepository) {
-          repo.addClassification(calm);
+        if (mockRepo != null) {
+          mockRepo.addClassification(calm);
         }
       }
 

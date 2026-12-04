@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,7 +9,7 @@ import '../state/auth_provider.dart';
 /// Login screen with email + password fields.
 ///
 /// Uses plain language and large touch targets (NFR-4.1).
-/// Authenticates via [AuthProvider] → [MockAuthRepository].
+/// Authenticates through the configured [AuthProvider] repository.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -35,18 +34,35 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final authProvider = context.read<AuthProvider>();
-    final success = await authProvider.login(
+    await authProvider.login(
       email: _emailController.text.trim(),
       password: _passwordController.text,
     );
-
-    if (success && mounted) {
-      await Navigator.pushReplacementNamed(context, AppConstants.routeHome);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    return Consumer<AuthProvider>(
+      builder: (context, auth, _) {
+        if (auth.status == AuthStatus.authenticated) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                ModalRoute.of(context)?.isCurrent == true &&
+                context.read<AuthProvider>().status ==
+                    AuthStatus.authenticated) {
+              Navigator.pushReplacementNamed(context, AppConstants.routeHome);
+            }
+          });
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return _buildLoginForm(context);
+      },
+    );
+  }
+
+  Widget _buildLoginForm(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         child: Center(

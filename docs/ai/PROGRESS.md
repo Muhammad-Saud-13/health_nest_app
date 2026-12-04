@@ -170,22 +170,24 @@ _(none currently - ready for T-10: Real BLE Layer)_
 ---
 
 ### T-11: Real API Integration
-Gaps I found in the app that you should fix in T-11
-
-No packet or batch ID. Without one, the backend can’t safely dedupe offline retries. I proposed a client-generated batch_id (UUID).
-Sync deletes queued data without checking the server. In T-11 the app should delete an item only after a per-item success.
-One accel triple per packet, but PPG is an array. This is fine for FYP-1, but change it to arrays when the real band arrives in FYP-2.
-PPG has no time base. I assumed a fixed 100 Hz from the packet timestamp and noted it for the ML spec.
+See `API_INTEGRATION.md` and `../orignal/05_API_CONTRACT.md` for the verified
+backend contract, request limits, supported routes, retry semantics, and
+currently unavailable capabilities. Do not use the historical endpoint
+assumptions in `06_DECISIONS.md`.
 **Covers:** FR-1.1, FR-4.3, FR-4.5, FR-7.1, FR-7.6, FR-8.4, FR-9.1
 **Depends on:** T-02
+**Scope note:** Implement only currently exposed routes. Classification/history,
+alert, and self-report behavior stays mocked until the backend exposes those
+capabilities; see `API_INTEGRATION.md`.
 **Done when:**
 - `ApiAuthRepository` and `ApiDataRepository` implement interfaces using `http` package
-- All assumed API endpoints (D-10 through D-16) replaced with real contract
+- Integrate only routes verified in `API_INTEGRATION.md`; do not fabricate missing read/write routes
 - JWT token stored securely (`flutter_secure_storage`) and sent with `Authorization: Bearer <token>`
 - Error handling for network failures, 401/403, timeouts
+- Offline batches retain their exact payload and batch UUID across retry and are completed only after a successful response
 - Switched in when `USE_MOCKS = false`
 - `flutter analyze` clean
-**Status:** 🚫 BLOCKED — backend API contract does not exist yet.
+**Status:** In progress — employee auth (`ApiAuthRepository`), shift-session lifecycle (`GET /me/shift-sessions/active`, `POST /me/shift-sessions`, `POST /me/shift-sessions/{id}/end`, `GET /me/shift-types`), and sensor ingestion (`POST /me/sensor-data` bootstrap + `POST /me/shift-sessions/{id}/sensor-data` with idempotent `batch_id` offline queue) are integrated in `ApiDataRepository` and `ShiftSessionProvider`. Classification/history, alerts, and self-report remain on mock fallback until those backend routes exist.
 
 ---
 
@@ -208,7 +210,7 @@ PPG has no time base. I assumed a fixed 100 Hz from the packet timestamp and not
 | Issue | Blocked tasks | Resolution needed from |
 |---|---|---|
 | Vendor has not provided BLE Service UUID or characteristic UUIDs | T-10 | Hardware / embedded team |
-| Backend API contract does not exist | T-11 | Backend team |
+| Classification/history, alerts, and self-report API routes are not implemented | T-11 (those capabilities only) | Backend team |
 
 ## Open Questions for Saud
 

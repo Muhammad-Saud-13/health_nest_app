@@ -21,26 +21,31 @@ class SensorPacket {
 
   Map<String, dynamic> toJson() {
     return {
-      'timestamp': timestamp.toIso8601String(),
+      // Send UTC ISO 8601 timestamp with timezone ('Z') per API contract.
+      'timestamp': timestamp.toUtc().toIso8601String(),
       'ppg_raw': ppgRaw,
       'accel_x': accelX,
       'accel_y': accelY,
       'accel_z': accelZ,
       'temperature': temperature,
       'spo2': spo2,
-      'local_heart_rate': localHeartRate,
+      if (localHeartRate != null) 'local_heart_rate': localHeartRate,
     };
   }
 
   factory SensorPacket.fromJson(Map<String, dynamic> json) {
     return SensorPacket(
       timestamp: DateTime.parse(json['timestamp'] as String),
-      ppgRaw: (json['ppg_raw'] as List<dynamic>?)?.map((e) => e as int).toList() ?? <int>[],
+      ppgRaw:
+          (json['ppg_raw'] as List<dynamic>?)
+              ?.map((e) => e as int)
+              .toList() ??
+          <int>[],
       accelX: (json['accel_x'] as num).toDouble(),
       accelY: (json['accel_y'] as num).toDouble(),
       accelZ: (json['accel_z'] as num).toDouble(),
       temperature: (json['temperature'] as num).toDouble(),
-      spo2: (json['spo2'] as num).toDouble(),
+      spo2: (json['spo2'] as num?)?.toDouble() ?? 0.0,
       localHeartRate: (json['local_heart_rate'] as num?)?.toDouble(),
     );
   }

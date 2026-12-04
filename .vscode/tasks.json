@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Flutter: Chrome (real auth, port 50925)",
+      "type": "process",
+      "command": "flutter",
+      "args": [
+        "run",
+        "-d",
+        "chrome",
+        "--web-port=50925",
+        "--dart-define=USE_MOCKS=false"
+      ],
+      "problemMatcher": []
+    },
+    { 
+      "label": "Flutter: Chrome (mock auth, port 50925)",
+      "type": "process",
+      "command": "flutter",
+      "args": [
+        "run",
+        "-d",
+        "chrome",
+        "--web-port=50925",
+        "--dart-define=USE_MOCKS=true"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}
