@@ -58,8 +58,11 @@ Extracted from Google Stitch mockups in `/ui_design/`. Requirements (`03_REQUIRE
 2. **BLE Connection Status Banner**: Green container `#DCFCE7`, `check_circle` icon, "Wristband Connected", pulsing "Live" chip.
 3. **Shift Status Line**: Schedule icon, "Shift active since [Time]".
 4. **Primary State Card**:
-   - Calm: Green aura/circle, `check_circle` icon, "You are Calm", reassurance text.
-   - Stressed: Burnt orange icon, `warning` icon, "You are Stressed", "Physical Monitor" tag.
+   - Band disconnected: Neutral amber card, Bluetooth-off icon, "Band not connected", and a reconnect instruction. Do not show a stale Calm/Stressed result.
+   - No active shift: Neutral amber card, work/shift icon, "No active shift", and a start-shift instruction.
+   - No result yet or baseline calibration: Neutral amber card, `schedule`/hourglass icon, "Calibrating baseline", and a short explanation. Do not show Calm reassurance while calibrating.
+   - Calm: Green aura/circle, `check_circle` icon, "You are Calm", reassurance text; show only for a completed, non-calibrating classification.
+   - Stressed: Burnt orange icon, `warning` icon, "You are Stressed", "Physical Monitor" tag; show only for a completed, non-calibrating classification.
 5. **Passive Tip Card (When Stressed - D-24)**: Warm orange container `#FFF7ED`, "Stress has been high for a while", "Got it" dismiss button (`#1C27D6`).
 6. **Vitals Grid (2 Tiles Side-by-Side)**:
    - Heart Rate Tile: `favorite` icon, value (e.g. `72 bpm`), status badge (`Normal`).

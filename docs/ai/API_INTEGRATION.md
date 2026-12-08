@@ -68,6 +68,7 @@ request/response fields and endpoint-specific behavior.
 | Shift-type choices | `GET /api/v1/me/shift-types` | Bearer |
 | Initial/bootstrap sensor batch | `POST /api/v1/me/sensor-data` | Bearer |
 | Session sensor batch | `POST /api/v1/me/shift-sessions/{session_id}/sensor-data` | Bearer |
+| Latest active-session classification | `GET /api/v1/me/classifications/latest` | Bearer |
 
 Set `Authorization: Bearer <access_token>` on protected calls. Login returns
 the user and token; save the token in `flutter_secure_storage`, not ordinary
@@ -85,8 +86,8 @@ The backend has a generic forgot-password stub, but this employee app must not
 call it. The app directs workers to contact Human Resources for password help.
 
 The app defaults to mock mode. Run with
-`--dart-define=USE_MOCKS=false` to select the real auth, shift-session, and
-sensor-ingestion API repositories; override the backend URL with
+`--dart-define=USE_MOCKS=false` to select the real auth, shift-session,
+sensor-ingestion, and latest-classification API repositories; override the backend URL with
 `--dart-define=HEALTHNEST_API_BASE_URL=https://.../api/v1`.
 
 ## Shift lifecycle
@@ -161,14 +162,31 @@ diagnostic reports when available, but never log passwords or bearer tokens.
 - Network errors and temporary 5xx/503 responses: bounded retry; sensor writes
   retain their original batch ID and exact request body.
 
+## Latest classification polling
+
+After sensor ingestion, poll
+`GET /api/v1/me/classifications/latest` with the bearer token. A `200` JSON
+`null` means there is no active session or no completed result yet; clear any
+displayed result from a previous session. A result contains only
+`window_start`, `window_end`, `label`, `stress_prob`, `hr_mean`,
+`is_calibrating`, and nullable `model_version`. The endpoint is scoped to the
+authenticated user's active session and does not accept user or session IDs.
+The Home provider polls at its existing five-second cadence.
+
+For the FYP mock demo (`USE_MOCKS=true`), a newly created mock shift shows
+calibration for 15 seconds, Calm until 45 seconds after shift start, then a
+scripted Stressed result. This accelerated sequence is mock-only; API mode
+continues to display classifications returned by the backend.
+
 Keep network and JSON errors explicit using the app's existing exception and
 state patterns. Do not turn failures into success-shaped empty data or hide
 errors with broad catches. Do not log health payloads unnecessarily.
 
 ## Not currently backed by an API
 
-The backend contract currently has no mobile route to read classifications,
-24-hour history, SpO2 history, or alerts, or to submit self-reports/check-ins.
+The backend contract implements only the latest active-session classification
+read; it does not provide classification history, SpO2 history, alerts,
+self-report/check-in writes, or dashboard operations. Those remain mock-only.
 Do not invent endpoints or wire mock behavior as if it were live backend
 behavior. Preserve the existing mock experience behind `USE_MOCKS`; isolate
 real HTTP behavior behind the existing repository interfaces.

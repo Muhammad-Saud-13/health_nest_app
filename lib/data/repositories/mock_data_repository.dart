@@ -10,11 +10,14 @@ import '../models/shift_type.dart';
 import '../models/spo2_reading.dart';
 import 'data_repository.dart';
 
-/// Mock implementation of [DataRepository] providing canned shift data,
-/// shift types, sensor batch responses, 24h classifications, alerts, and
-/// check-in storage.
+/// Mock implementation of [DataRepository] providing canned history and
+/// scripted current-shift classification states for the FYP demo.
 class MockDataRepository implements DataRepository {
+  static const Duration _demoCalibrationDuration = Duration(seconds: 15);
+  static const Duration _demoStressDelay = Duration(seconds: 45);
+
   ShiftSession? _activeSession;
+  int? _scriptedSessionId;
   final List<CheckIn> _checkIns = [];
   final List<Alert> _alerts = [];
   final List<Classification> _classifications = [];
@@ -202,6 +205,7 @@ class MockDataRepository implements DataRepository {
       baselineStatus: 'PENDING',
       baselineWindowCount: 0,
     );
+    _scriptedSessionId = _activeSession!.id;
     return _activeSession!;
   }
 
@@ -271,6 +275,7 @@ class MockDataRepository implements DataRepository {
         baselineStatus: 'PENDING',
         baselineWindowCount: 0,
       );
+      _scriptedSessionId = _activeSession!.id;
     }
 
     final previous = _processedBatches[batch.batchId];
@@ -345,8 +350,31 @@ class MockDataRepository implements DataRepository {
   @override
   Future<Classification?> getLatestClassification({required int userId}) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
+    final activeSession = _activeSession;
+    if (activeSession == null ||
+        !activeSession.isActive ||
+        activeSession.userId != userId) {
+      return null;
+    }
+
+    if (_scriptedSessionId == activeSession.id) {
+      final elapsed = DateTime.now().toUtc().difference(activeSession.startedAt);
+      if (elapsed < _demoCalibrationDuration) {
+        return _buildDemoClassification(activeSession, isCalibrating: true);
+      }
+      if (elapsed < _demoStressDelay) {
+        return _buildDemoClassification(activeSession);
+      }
+
+      generateSustainedStressAlert(
+        userId: activeSession.userId,
+        sessionId: activeSession.id,
+      );
+      return _buildDemoClassification(activeSession, isStressed: true);
+    }
+
     final userItems = _classifications
-        .where((c) => c.userId == userId)
+        .where((c) => c.userId == userId && c.sessionId == activeSession.id)
         .toList();
     if (userItems.isEmpty) return null;
     userItems.sort((a, b) => b.windowStart.compareTo(a.windowStart));
@@ -356,7 +384,16 @@ class MockDataRepository implements DataRepository {
   @override
   Future<List<Alert>> getActiveAlerts({required int userId}) async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    return _alerts.where((a) => a.userId == userId && a.isOpen).toList();
+    final activeSession = _activeSession;
+    if (activeSession == null || !activeSession.isActive) return const [];
+    return _alerts
+        .where(
+          (alert) =>
+              alert.userId == userId &&
+              alert.sessionId == activeSession.id &&
+              alert.isOpen,
+        )
+        .toList();
   }
 
   @override
@@ -387,6 +424,30 @@ class MockDataRepository implements DataRepository {
     _classifications.add(classification);
   }
 
+  Classification _buildDemoClassification(
+    ShiftSession session, {
+    bool isCalibrating = false,
+    bool isStressed = false,
+  }) {
+    final now = DateTime.now().toUtc();
+    return Classification(
+      id: session.id * 100 + (isStressed ? 2 : isCalibrating ? 0 : 1),
+      sessionId: session.id,
+      userId: session.userId,
+      windowStart: now.subtract(const Duration(minutes: 1)),
+      windowEnd: now,
+      hrMean: isStressed ? 106.0 : 73.0,
+      rmssd: isStressed ? 22.0 : 56.0,
+      sma: isStressed ? 1.4 : 0.8,
+      tempMean: 36.5,
+      tempDelta: isStressed ? 0.3 : 0.0,
+      label: isStressed ? 'STRESSED' : 'CALM',
+      stressProb: isStressed ? 0.9 : 0.18,
+      isCalibrating: isCalibrating,
+      modelVersion: 'mock-fyp-demo',
+    );
+  }
+
   void addAlert(Alert alert) {
     _alerts.add(alert);
   }
@@ -396,7 +457,11 @@ class MockDataRepository implements DataRepository {
     required int sessionId,
   }) {
     final existingOpen = _alerts.any(
-      (a) => a.type == 'STRESS_SUSTAINED' && a.userId == userId && a.isOpen,
+      (a) =>
+          a.type == 'STRESS_SUSTAINED' &&
+          a.userId == userId &&
+          a.sessionId == sessionId &&
+          a.isOpen,
     );
     if (!existingOpen) {
       _alerts.add(

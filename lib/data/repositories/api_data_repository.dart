@@ -18,12 +18,13 @@ import 'data_repository.dart';
 import 'mock_data_repository.dart';
 
 /// Real HTTP implementation of [DataRepository] for implemented shift-session,
-/// shift-type, and sensor-ingestion routes in `05_API_CONTRACT.md`.
+/// shift-type, sensor-ingestion, and latest-classification routes in
+/// `05_API_CONTRACT.md`.
 ///
-/// Unimplemented backend capabilities (classifications, 24h history, alerts,
-/// self-report check-ins, SpO2 history) delegate to [fallbackMockRepository]
-/// when provided (per T-11 scope note), or return safe empty defaults without
-/// inventing HTTP routes.
+/// Unsupported backend capabilities (classification history, 24h history,
+/// alerts, self-report check-ins, SpO2 history) delegate to
+/// [fallbackMockRepository] when provided, or return safe empty defaults
+/// without inventing HTTP routes.
 class ApiDataRepository implements DataRepository {
   ApiDataRepository({
     http.Client? client,
@@ -251,7 +252,8 @@ class ApiDataRepository implements DataRepository {
   }
 
   // ---------------------------------------------------------------------------
-  // Unimplemented Backend Capabilities (Mock-only until backend routes exist)
+  // Latest classification is provided by the backend. Other unsupported
+  // capabilities remain mock-only until their routes exist.
   // ---------------------------------------------------------------------------
 
   @override
@@ -268,7 +270,55 @@ class ApiDataRepository implements DataRepository {
 
   @override
   Future<Classification?> getLatestClassification({required int userId}) async {
-    return _fallbackMockRepository?.getLatestClassification(userId: userId);
+    final token = await _requireToken();
+    final response = await _send(
+      () => _client
+          .get(
+            _uri('/me/classifications/latest'),
+            headers: _bearerHeaders(token),
+          )
+          .timeout(_requestTimeout),
+    );
+
+    if (response.statusCode == 200) {
+      if (response.body.trim().isEmpty) {
+        throw ApiException(
+          'Received an unexpected classification response.',
+          code: 'RESPONSE_INVALID',
+          statusCode: 200,
+          requestId: response.headers['x-request-id'],
+        );
+      }
+      final decoded = _decodeJson(response);
+      if (decoded == null) return null;
+      if (decoded is Map<String, dynamic>) {
+        try {
+          return Classification.fromLatestApiJson(decoded);
+        } on TypeError {
+          throw ApiException(
+            'Received invalid classification data.',
+            code: 'RESPONSE_INVALID',
+            statusCode: 200,
+            requestId: response.headers['x-request-id'],
+          );
+        } on FormatException {
+          throw ApiException(
+            'Received invalid classification data.',
+            code: 'RESPONSE_INVALID',
+            statusCode: 200,
+            requestId: response.headers['x-request-id'],
+          );
+        }
+      }
+      throw ApiException(
+        'Received an unexpected classification response.',
+        code: 'RESPONSE_INVALID',
+        statusCode: 200,
+        requestId: response.headers['x-request-id'],
+      );
+    }
+
+    throw await _handleError(response);
   }
 
   @override
@@ -471,10 +521,7 @@ class ApiDataRepository implements DataRepository {
     );
   }
 
-  String _safeMessageForCode({
-    required String code,
-    required int statusCode,
-  }) {
+  String _safeMessageForCode({required String code, required int statusCode}) {
     switch (code) {
       case 'AUTH_FORBIDDEN':
         return 'You do not have permission to perform this action.';

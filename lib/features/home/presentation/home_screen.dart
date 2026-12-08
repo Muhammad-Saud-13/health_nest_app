@@ -94,8 +94,12 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(height: 14),
                     ],
 
-                    // 3. Primary State Card (Calm or Stressed)
-                    _PrimaryStateCard(home: home),
+                    // 3. Primary State Card
+                    _PrimaryStateCard(
+                      home: home,
+                      hasActiveShift:
+                          session?.hasActiveSession ?? home.hasActiveShift,
+                    ),
                     const SizedBox(height: 14),
 
                     // 4. Sustained Stress Alert Card (FR-6.2, FR-9.1, D-24)
@@ -804,16 +808,110 @@ class _ShiftCheckInPromptCard extends StatelessWidget {
 // =============================================================================
 
 class _PrimaryStateCard extends StatelessWidget {
-  const _PrimaryStateCard({required this.home});
+  const _PrimaryStateCard({
+    required this.home,
+    required this.hasActiveShift,
+  });
 
   final HomeProvider home;
+  final bool hasActiveShift;
 
   @override
   Widget build(BuildContext context) {
-    if (home.isStressed) {
+    if (!home.isConnected) {
+      return _buildPendingCard(
+        icon: Icons.bluetooth_disabled_rounded,
+        title: 'Band not connected',
+        message: 'Connect your band to resume live monitoring.',
+      );
+    }
+    if (!hasActiveShift) {
+      return _buildPendingCard(
+        icon: Icons.work_outline_rounded,
+        title: 'No active shift',
+        message: 'Start a shift to begin monitoring.',
+      );
+    }
+
+    final classification = home.latestClassification;
+    if (classification == null || classification.isCalibrating) {
+      return _buildPendingCard(
+        icon: Icons.hourglass_top_rounded,
+        title: 'Calibrating baseline',
+        message:
+            'Collecting sensor readings. Your wellness state will appear when enough data is available.',
+      );
+    }
+    if (classification.isStressed) {
       return _buildStressedCard();
     }
     return _buildCalmCard();
+  }
+
+  Widget _buildPendingCard({
+    required IconData icon,
+    required String title,
+    required String message,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.stateGettingReadyBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x080F172A),
+            blurRadius: 10,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              color: AppColors.stateGettingReadyBg,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.stateGettingReadyBorder),
+            ),
+            child: Center(
+              child: Icon(
+                icon,
+                color: AppColors.stateGettingReady,
+                size: 42,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.textSecondary,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildCalmCard() {

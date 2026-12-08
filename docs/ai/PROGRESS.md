@@ -176,9 +176,9 @@ currently unavailable capabilities. Do not use the historical endpoint
 assumptions in `06_DECISIONS.md`.
 **Covers:** FR-1.1, FR-4.3, FR-4.5, FR-7.1, FR-7.6, FR-8.4, FR-9.1
 **Depends on:** T-02
-**Scope note:** Implement only currently exposed routes. Classification/history,
-alert, and self-report behavior stays mocked until the backend exposes those
-capabilities; see `API_INTEGRATION.md`.
+**Scope note:** Implement only currently exposed routes. Latest classification
+polling is supported; classification history, alerts, and self-report behavior
+stays mocked until the backend exposes those capabilities.
 **Done when:**
 - `ApiAuthRepository` and `ApiDataRepository` implement interfaces using `http` package
 - Integrate only routes verified in `API_INTEGRATION.md`; do not fabricate missing read/write routes
@@ -187,7 +187,7 @@ capabilities; see `API_INTEGRATION.md`.
 - Offline batches retain their exact payload and batch UUID across retry and are completed only after a successful response
 - Switched in when `USE_MOCKS = false`
 - `flutter analyze` clean
-**Status:** In progress — employee auth (`ApiAuthRepository`), shift-session lifecycle (`GET /me/shift-sessions/active`, `POST /me/shift-sessions`, `POST /me/shift-sessions/{id}/end`, `GET /me/shift-types`), and sensor ingestion (`POST /me/sensor-data` bootstrap + `POST /me/shift-sessions/{id}/sensor-data` with idempotent `batch_id` offline queue) are integrated in `ApiDataRepository` and `ShiftSessionProvider`. Classification/history, alerts, and self-report remain on mock fallback until those backend routes exist.
+**Status:** In progress — employee auth, shift-session lifecycle, sensor ingestion with idempotent offline batches, and `GET /me/classifications/latest` polling are integrated. Classification history, alerts, and self-report remain on mock fallback until their routes exist.
 
 ---
 
@@ -210,7 +210,7 @@ capabilities; see `API_INTEGRATION.md`.
 | Issue | Blocked tasks | Resolution needed from |
 |---|---|---|
 | Vendor has not provided BLE Service UUID or characteristic UUIDs | T-10 | Hardware / embedded team |
-| Classification/history, alerts, and self-report API routes are not implemented | T-11 (those capabilities only) | Backend team |
+| Classification-history, alerts, and self-report API routes are not implemented | T-11 (those capabilities only) | Backend team |
 
 ## Open Questions for Saud
 

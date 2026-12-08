@@ -80,6 +80,65 @@ void main() {
       expect(result, isNull);
     });
 
+    test('getLatestClassification parses backend response and bearer auth', () async {
+      final tokens = MemoryTokenStore()..token = 'jwt-token';
+      late http.Request captured;
+      final repo = ApiDataRepository(
+        baseUrl: 'https://api.example.test/api/v1',
+        tokenStore: tokens,
+        client: MockClient((req) async {
+          captured = req;
+          return http.Response(
+            jsonEncode({
+              'window_start': '2026-12-04T08:15:00Z',
+              'window_end': '2026-12-04T08:16:00Z',
+              'label': 'STRESSED',
+              'stress_prob': 0.91,
+              'hr_mean': 104.2,
+              'is_calibrating': false,
+              'model_version': 'v1',
+            }),
+            200,
+          );
+        }),
+      );
+
+      final result = await repo.getLatestClassification(userId: 42);
+      expect(captured.method, 'GET');
+      expect(captured.url.path, '/api/v1/me/classifications/latest');
+      expect(captured.headers['authorization'], 'Bearer jwt-token');
+      expect(result?.label, 'STRESSED');
+      expect(result?.stressProb, 0.91);
+      expect(result?.hrMean, 104.2);
+      expect(result?.modelVersion, 'v1');
+      expect(result?.sessionId, isNull);
+    });
+
+    test('getLatestClassification returns null when no result is ready', () async {
+      final tokens = MemoryTokenStore()..token = 'jwt-token';
+      final repo = ApiDataRepository(
+        baseUrl: 'https://api.example.test/api/v1',
+        tokenStore: tokens,
+        client: MockClient((_) async => http.Response('null', 200)),
+      );
+
+      expect(await repo.getLatestClassification(userId: 42), isNull);
+    });
+
+    test('getLatestClassification rejects malformed response data', () async {
+      final tokens = MemoryTokenStore()..token = 'jwt-token';
+      final repo = ApiDataRepository(
+        baseUrl: 'https://api.example.test/api/v1',
+        tokenStore: tokens,
+        client: MockClient((_) async => http.Response(jsonEncode({'label': 'UNKNOWN'}), 200)),
+      );
+
+      await expectLater(
+        repo.getLatestClassification(userId: 42),
+        throwsA(isA<ApiException>().having((error) => error.code, 'code', 'RESPONSE_INVALID')),
+      );
+    });
+
     test('getActiveShiftSession parses active session with assignment_id', () async {
       final tokens = MemoryTokenStore()..token = 'jwt-token';
       final repo = ApiDataRepository(
@@ -95,6 +154,20 @@ void main() {
       expect(result!.id, 303);
       expect(result.assignmentId, 22);
       expect(result.isActive, isTrue);
+    });
+
+    test('getLatestClassification rejects an empty response body', () async {
+      final tokens = MemoryTokenStore()..token = 'jwt-token';
+      final repo = ApiDataRepository(
+        baseUrl: 'https://api.example.test/api/v1',
+        tokenStore: tokens,
+        client: MockClient((_) async => http.Response('', 200)),
+      );
+
+      await expectLater(
+        repo.getLatestClassification(userId: 42),
+        throwsA(isA<ApiException>().having((error) => error.code, 'code', 'RESPONSE_INVALID')),
+      );
     });
 
     test('startShiftSession sends MANUAL body without shift_type_id when omitted', () async {

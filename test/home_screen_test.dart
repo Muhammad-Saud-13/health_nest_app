@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:healtnest_app/core/config.dart';
 import 'package:healtnest_app/core/constants.dart';
 import 'package:healtnest_app/core/theme.dart';
+import 'package:healtnest_app/data/models/classification.dart';
 import 'package:healtnest_app/data/repositories/mock_data_repository.dart';
 import 'package:healtnest_app/data/sources/mock_wearable_source.dart';
 import 'package:healtnest_app/features/home/presentation/home_screen.dart';
@@ -178,6 +179,96 @@ void main() {
       expect(find.text('Band'), findsOneWidget);
       expect(find.text('History'), findsOneWidget);
       expect(find.text('Menu'), findsOneWidget);
+
+      provider.dispose();
+      await wearableSource.disconnect();
+    });
+
+    testWidgets('Shows a neutral card when the band is disconnected', (
+      tester,
+    ) async {
+      final wearableSource = MockWearableSource();
+      final provider = HomeProvider(
+        wearableSource: wearableSource,
+        dataRepository: MockDataRepository(),
+        userId: 1,
+      );
+
+      await tester.pumpWidget(buildTestApp(provider));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Band not connected'), findsOneWidget);
+      expect(find.text('Connect your band to resume live monitoring.'), findsOneWidget);
+      expect(find.text('You are Calm'), findsNothing);
+
+      provider.dispose();
+      await wearableSource.disconnect();
+    });
+
+    testWidgets('Prompts for a shift before showing calibration', (
+      tester,
+    ) async {
+      final wearableSource = MockWearableSource();
+      final provider = HomeProvider(
+        wearableSource: wearableSource,
+        dataRepository: MockDataRepository(initialActiveSession: false),
+        userId: 1,
+        autoConnect: true,
+      );
+
+      await tester.pumpWidget(buildTestApp(provider));
+      await tester.pump(const Duration(milliseconds: 1200));
+
+      expect(find.text('No active shift'), findsOneWidget);
+      expect(find.text('Start a shift to begin monitoring.'), findsOneWidget);
+      expect(find.text('Calibrating baseline'), findsNothing);
+
+      provider.dispose();
+      await wearableSource.disconnect();
+    });
+
+    testWidgets('Shows baseline calibration instead of Calm while calibrating', (
+      tester,
+    ) async {
+      final wearableSource = MockWearableSource();
+      final repository = MockDataRepository();
+      final now = DateTime.now();
+      repository.addClassification(
+        Classification(
+          id: 9001,
+          sessionId: 101,
+          userId: 1,
+          windowStart: now.add(const Duration(seconds: 1)),
+          windowEnd: now.add(const Duration(seconds: 61)),
+          hrMean: 73,
+          rmssd: 56,
+          sma: 0.8,
+          tempMean: 36.5,
+          tempDelta: 0,
+          label: 'CALM',
+          stressProb: 0.18,
+          isCalibrating: true,
+        ),
+      );
+      final provider = HomeProvider(
+        wearableSource: wearableSource,
+        dataRepository: repository,
+        userId: 1,
+        autoConnect: true,
+      );
+
+      await tester.pumpWidget(buildTestApp(provider));
+      await tester.pump(const Duration(milliseconds: 1200));
+
+      expect(find.text('Calibrating baseline'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Your wellness state will appear when enough data is available.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('You are Calm'), findsNothing);
+      expect(provider.isCalm, isFalse);
 
       provider.dispose();
       await wearableSource.disconnect();

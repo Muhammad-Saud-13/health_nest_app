@@ -39,6 +39,7 @@ class HomeProvider extends ChangeNotifier {
   StreamSubscription<SensorPacket>? _sensorSub;
   StreamSubscription<WearableConnectionState>? _connectionSub;
   Timer? _classificationPollTimer;
+  bool _isLoadingClassification = false;
 
   // ---------------------------------------------------------------------------
   // Live Vitals
@@ -74,8 +75,7 @@ class HomeProvider extends ChangeNotifier {
   WearableConnectionState _connectionState;
   WearableConnectionState get connectionState => _connectionState;
 
-  bool get isConnected =>
-      _connectionState == WearableConnectionState.connected;
+  bool get isConnected => _connectionState == WearableConnectionState.connected;
   bool get isConnecting =>
       _connectionState == WearableConnectionState.connecting;
   bool get isReconnecting =>
@@ -94,14 +94,20 @@ class HomeProvider extends ChangeNotifier {
   Classification? _latestClassification;
   Classification? get latestClassification => _latestClassification;
 
-  /// Current display label: 'Calm', 'Stressed', or 'Getting Ready'.
+  /// Current classification display state, without implying a result while
+  /// the band is disconnected or calibration has not completed.
   String get stateLabel {
-    if (_latestClassification == null) return 'Getting Ready';
+    if (!isConnected) return 'Band not connected';
+    if (_latestClassification == null || isCalibrating) return 'Calibrating';
     return _latestClassification!.isStressed ? 'Stressed' : 'Calm';
   }
 
-  bool get isStressed => _latestClassification?.isStressed ?? false;
-  bool get isCalm => _latestClassification?.isCalm ?? false;
+  bool get isCalibrating =>
+      _latestClassification?.isCalibrating ?? false;
+  bool get isStressed =>
+      isConnected && !isCalibrating && (_latestClassification?.isStressed ?? false);
+  bool get isCalm =>
+      isConnected && !isCalibrating && (_latestClassification?.isCalm ?? false);
 
   // ---------------------------------------------------------------------------
   // Shift Info
@@ -109,6 +115,8 @@ class HomeProvider extends ChangeNotifier {
 
   DateTime? _shiftStartTime;
   DateTime? get shiftStartTime => _shiftStartTime;
+  bool _hasActiveShift = false;
+  bool get hasActiveShift => _hasActiveShift;
 
   String get shiftStartTimeFormatted {
     if (_shiftStartTime == null) return 'Shift active';
@@ -308,14 +316,14 @@ class HomeProvider extends ChangeNotifier {
     notifyListeners();
 
     // Poll for updated classification and alerts every 5 seconds (simulates backend push).
-    _classificationPollTimer =
-        Timer.periodic(const Duration(seconds: 5), (_) {
+    _classificationPollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _loadClassification();
       _loadAlerts();
     });
   }
 
   Future<void> _loadClassification() async {
+    if (_isLoadingClassification) return;
     final source = _wearableSource;
     if (source is MockWearableSource &&
         source.currentScenario == MockScenario.stressSpike) {
@@ -323,21 +331,26 @@ class HomeProvider extends ChangeNotifier {
       return;
     }
 
-    final classification =
-        await _dataRepo.getLatestClassification(userId: _userId);
-    if (classification != null) {
+    _isLoadingClassification = true;
+    try {
+      final classification = await _dataRepo.getLatestClassification(
+        userId: _userId,
+      );
       final wasStressed = _latestClassification?.isStressed ?? false;
       _latestClassification = classification;
       // If transitioned to stressed, reset dismissal so tip is shown
-      if (!wasStressed && classification.isStressed) {
+      if (!wasStressed && classification?.isStressed == true) {
         _tipDismissed = false;
       }
       notifyListeners();
+    } finally {
+      _isLoadingClassification = false;
     }
   }
 
   Future<void> _loadShiftInfo() async {
     final session = await _dataRepo.getActiveShiftSession(userId: _userId);
+    _hasActiveShift = session?.isActive ?? false;
     _shiftStartTime = session?.startedAt;
     notifyListeners();
   }

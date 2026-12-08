@@ -185,8 +185,8 @@ class MockWearableSource implements WearableSource {
         break;
     }
 
-    // Generate simulated raw PPG sample buffer (20 dummy bytes for transmission)
-    final ppgBytes = List<int>.generate(20, (i) => (_random.nextInt(256)));
+    // At 100 Hz, each one-second packet needs 100 raw PPG samples.
+    final ppgBytes = List<int>.generate(100, (_) => _random.nextInt(256));
 
     return SensorPacket(
       timestamp: now,
@@ -205,7 +205,7 @@ class MockWearableSource implements WearableSource {
     _reconnectTimer?.cancel();
     _reconnectCompleteTimer?.cancel();
     _ticker?.cancel();
-    _sensorController.close();
+    _sensorController.close(); 
     _connectionController.close();
   }
 }

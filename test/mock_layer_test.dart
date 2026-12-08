@@ -81,7 +81,7 @@ void main() {
       final packet = await wearable.sensorStream.first;
       expect(packet.spo2, inInclusiveRange(95.0, 100.0));
       expect(packet.localHeartRate, inInclusiveRange(60.0, 85.0));
-      expect(packet.ppgRaw, isNotEmpty);
+      expect(packet.ppgRaw, hasLength(100));
     });
 
     test('trigger stress spike scenario updates data profile', () async {
@@ -117,14 +117,50 @@ void main() {
       expect(session.startMethod, 'MANUAL');
     });
 
+    test(
+      'getLatestClassification returns null without an active session',
+      () async {
+        final repo = MockDataRepository(initialActiveSession: false);
+
+        expect(await repo.getLatestClassification(userId: 1), isNull);
+      },
+    );
+
+    test('new mock shift progresses from calibration to Calm then Stressed', () async {
+      final repo = MockDataRepository(initialActiveSession: false);
+      var session = await repo.startShiftSession(userId: 1);
+
+      final calibrating = await repo.getLatestClassification(userId: 1);
+      expect(calibrating?.isCalibrating, isTrue);
+
+      session = session.copyWith(
+        startedAt: DateTime.now().toUtc().subtract(const Duration(seconds: 20)),
+      );
+      repo.setMockActiveSession(session);
+      final calm = await repo.getLatestClassification(userId: 1);
+      expect(calm?.isCalibrating, isFalse);
+      expect(calm?.isCalm, isTrue);
+
+      session = session.copyWith(
+        startedAt: DateTime.now().toUtc().subtract(const Duration(seconds: 50)),
+      );
+      repo.setMockActiveSession(session);
+      final stressed = await repo.getLatestClassification(userId: 1);
+      expect(stressed?.isStressed, isTrue);
+      expect(
+        (await repo.getActiveAlerts(userId: 1)).any(
+          (alert) => alert.type == 'STRESS_SUSTAINED',
+        ),
+        isTrue,
+      );
+    });
+
     test('start and end shift session updates state', () async {
       final repo = MockDataRepository(initialActiveSession: false);
       final session = await repo.startShiftSession(userId: 1);
       expect(session.status, 'ACTIVE');
 
-      final endedSession = await repo.endShiftSession(
-        sessionId: session.id,
-      );
+      final endedSession = await repo.endShiftSession(sessionId: session.id);
       expect(endedSession.status, 'CLOSED');
       expect(endedSession.endedAt, isNotNull);
     });

@@ -499,3 +499,45 @@ Each agent appends an entry at session end. Read the latest entry first to get c
 
 **Suggested commit message:** `T-11: integrate shift-session, shift-type, and sensor-ingestion APIs`
 
+---
+
+### 2026-12-07 — Latest Classification API Integration
+
+**Tasks worked on:** T-11 (latest classification polling and mock data alignment)
+**What changed:**
+- Integrated authenticated `GET /me/classifications/latest` parsing the deployed OpenAPI response and preserving `null` as “not ready.”
+- Home polling now clears stale classifications on `null` and prevents overlapping classification requests.
+- Aligned mock latest-result session scoping and generated 100 PPG samples per one-second mock packet.
+- Updated API integration and progress documentation.
+
+**Files touched:** `lib/data/models/classification.dart`, `lib/data/repositories/api_data_repository.dart`, `lib/data/repositories/mock_data_repository.dart`, `lib/data/sources/mock_wearable_source.dart`, `lib/features/home/state/home_provider.dart`, `test/api_data_repository_test.dart`, `test/mock_layer_test.dart`, `docs/ai/API_INTEGRATION.md`, `docs/ai/PROGRESS.md`.
+
+**Decisions made:** Followed the latest-classification response and sensor sampling requirements in the live Swagger/OpenAPI schema.
+**Problems encountered:** No live API credentials were used. Verification used mocked HTTP responses.
+**What the next agent must know:**
+- The API repository now fetches latest classification from the backend; history, alerts, and self-report remain on mock fallback.
+- Targeted API/mock tests pass and `flutter analyze` reports no issues.
+- Live authenticated backend smoke testing remains unverified.
+
+**Suggested commit message:** `T-11: integrate latest classification polling`
+
+---
+
+### 2026-12-07 — Home Classification States and FYP Mock Timeline
+
+**Tasks worked on:** Home state-card behavior and mock classification sequence
+**What changed:**
+- Added distinct home-card states for disconnected band, missing active shift, and calibration; Calm/Stressed reassurance appears only for completed classifications.
+- Scripted mock-created sessions through 15 seconds of calibration, Calm until 45 seconds, then Stressed with a matching sustained-stress alert.
+- Updated the UI guide and API integration guide to describe the states and mock-only timing.
+
+**Files touched:** `lib/features/home/presentation/home_screen.dart`, `lib/features/home/state/home_provider.dart`, `lib/data/repositories/mock_data_repository.dart`, `test/home_screen_test.dart`, `test/mock_layer_test.dart`, `docs/ai/07_UI_GUIDE.md`, `docs/ai/API_INTEGRATION.md`.
+
+**Decisions made:** Keep the accelerated classification timeline restricted to `USE_MOCKS=true`; live API mode continues to trust backend results.
+**Problems encountered:** None.
+**What the next agent must know:**
+- In mock mode, start a shift to begin the scripted classification phases; use API mode to see backend-provided classification behavior.
+- `flutter test` and `flutter analyze` passed after implementation.
+
+**Suggested commit message:** `feat: add calibration and scripted mock classification states`
+
